@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anime AI agency</title>
+<meta name="claude:search" content="An animated anime-style AI agency control room where six chibi AI agents work at desks in a sky-blue studio. You type a mission, the director splits it into tasks, paper planes carry them to the researcher, designer, engineer, writer and QA agents, and a live task board and chat log track progress. It resembles a multi-agent dashboard or virtual office with manga panels and falling sakura petals.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;
+--sky:light-dark(#4fc3ff,#131a48);--sky2:light-dark(#a9e6ff,#2a2f78);
+--bg:light-dark(#eaf8ff,#0d1236);--card:light-dark(#ffffff,#1a2058);--ink:light-dark(#1b1d3a,#f3f4ff);
+--soft:light-dark(#5a5f86,#b9bde8);--line:light-dark(#1b1d3a,#05071e);--pink:#ff4f9a;--sun:#ffd34d;--stars:light-dark(0,1);--cloud:light-dark(#fff,#3a4190)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.disp{font-family:"Dela Gothic One","M PLUS Rounded 1c",sans-serif;font-weight:400;line-height:1.05;margin:0}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+
+/* header */
+.top{background:var(--sky);border-bottom:3px solid var(--line);color:#fff}
+.top .in{max-width:1320px;margin:auto;padding:14px 18px;display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center}
+.logo{display:flex;align-items:center;gap:12px}
+.logo h1{font-size:clamp(26px,4vw,40px);color:#fff;-webkit-text-stroke:2px var(--line);paint-order:stroke fill;text-shadow:4px 4px 0 var(--line)}
+.logo .jp{font-family:"Dela Gothic One";background:var(--pink);border:3px solid var(--line);border-radius:10px;padding:2px 10px;font-size:20px;box-shadow:3px 3px 0 var(--line);transform:rotate(-4deg)}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-inline-start:auto}
+.stat{background:var(--card);color:var(--ink);border:3px solid var(--line);border-radius:14px;padding:4px 14px;box-shadow:3px 3px 0 var(--line);min-width:96px}
+.stat b{display:block;font-family:"Dela Gothic One";font-size:22px;line-height:1.1}
+.stat span{font-size:13px;color:var(--soft)}
+.live{display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:14px;background:var(--line);color:#fff;padding:4px 12px;border-radius:99px}
+.live i{width:9px;height:9px;border-radius:50%;background:#3dff9a;animation:pulse 1.2s infinite}
+
+/* layout */
+main{max-width:1320px;margin:auto;padding:18px;display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:18px}
+@media(max-width:960px){main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:3px solid var(--line);border-radius:18px;box-shadow:6px 6px 0 var(--line);overflow:hidden}
+.ph{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:3px solid var(--line);background:var(--sun);color:#1b1d3a}
+.ph h2{font-size:20px}.ph small{margin-inline-start:auto;font-weight:700;font-size:13px}
+
+/* studio */
+.studio{position:relative;background:linear-gradient(var(--sky) 0%,var(--sky2) 100%);min-height:620px;overflow:hidden}
+.studio::before{content:"";position:absolute;inset:0;opacity:var(--stars);background-image:radial-gradient(2px 2px at 10% 20%,#fff 50%,transparent 51%),radial-gradient(2px 2px at 30% 8%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 55% 15%,#fff 50%,transparent 51%),radial-gradient(2px 2px at 80% 10%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 92% 30%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 70% 35%,#fff 50%,transparent 51%);animation:twinkle 3s infinite alternate}
+.sun{position:absolute;right:6%;top:30px;width:90px;height:90px;border-radius:50%;background:light-dark(#fff3a8,#fdf6d8);box-shadow:0 0 0 14px light-dark(#fff6,#fff1),0 0 60px light-dark(#fff59a,#cfd6ff)}
+.cloud{position:absolute;height:34px;border-radius:40px;background:var(--cloud);opacity:.9;animation:drift linear infinite}
+.cloud::before,.cloud::after{content:"";position:absolute;background:inherit;border-radius:50%}
+.cloud::before{width:50%;height:200%;left:15%;bottom:0}.cloud::after{width:35%;height:150%;left:52%;bottom:0}
+.floor{position:absolute;left:0;right:0;bottom:0;height:34%;background:light-dark(#ffe1ef,#252a66);border-top:3px solid var(--line);background-image:repeating-linear-gradient(90deg,transparent 0 58px,light-dark(#ffc6df,#2f3578) 58px 61px)}
+.petal{position:absolute;top:-20px;width:12px;height:9px;background:#ffb7d3;border-radius:12px 0 12px 0;animation:fall linear infinite;z-index:5;pointer-events:none}
+.grid{position:relative;z-index:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px;padding:70px 14px 18px}
+@media(max-width:560px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.st{position:relative;display:flex;flex-direction:column;align-items:center;padding-top:44px}
+.bubble{position:absolute;top:0;left:50%;transform:translateX(-50%);background:#fff;color:#1b1d3a;border:2.5px solid var(--line);border-radius:16px;padding:4px 10px;font-size:13px;font-weight:700;white-space:nowrap;max-width:96%;overflow:hidden;text-overflow:ellipsis;z-index:3;transition:transform .25s}
+.bubble::after{content:"";position:absolute;left:50%;bottom:-9px;width:12px;height:12px;background:#fff;border:2.5px solid var(--line);border-top:0;border-left:0;transform:translateX(-50%) rotate(45deg)}
+.bubble.pop{animation:pop .35s}
+.aura{position:absolute;top:40px;width:150px;height:150px;border-radius:50%;background:radial-gradient(var(--c) 0%,transparent 68%);opacity:0;transition:opacity .4s}
+.chara{position:relative;width:min(130px,100%);animation:bob 3s ease-in-out infinite}
+.chara svg{display:block;width:100%;height:auto;overflow:visible}
+.eyes{transform-box:fill-box;transform-origin:center;animation:blink 4s infinite}
+.mo{transform-box:fill-box;transform-origin:center;opacity:0}
+.desk{position:relative;margin-top:-26px;width:min(150px,100%);height:44px;background:light-dark(#c98a5a,#5b3e6e);border:3px solid var(--line);border-radius:8px;z-index:2}
+.screen{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);width:62px;height:40px;background:#262a52;border:3px solid var(--line);border-radius:6px 6px 2px 2px;padding:5px;display:grid;gap:3px;align-content:start;box-shadow:0 0 0 var(--c)}
+.screen i{display:block;height:4px;border-radius:3px;background:var(--c);opacity:.35;width:70%}
+.screen i:nth-child(2){width:45%}.screen i:nth-child(3){width:85%}
+.tag{margin-top:8px;text-align:center;line-height:1.2}
+.tag b{font-family:"Dela Gothic One";font-weight:400;font-size:17px}
+.tag span{display:block;font-size:13px;color:var(--soft);font-weight:700}
+.bar{width:min(140px,90%);height:10px;margin-top:6px;border:2.5px solid var(--line);border-radius:99px;background:var(--card);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--c);transition:width .25s}
+
+.st.work .aura{opacity:.75;animation:pulse 1.4s infinite}
+.st.work .chara{animation:bob .5s ease-in-out infinite}
+.st.work .mo{animation:talk .3s infinite alternate}
+.st.work .screen{box-shadow:0 0 18px var(--c)}
+.st.work .screen i{opacity:1;animation:type .8s infinite alternate}
+.st.work .screen i:nth-child(2){animation-delay:.2s}.st.work .screen i:nth-child(3){animation-delay:.4s}
+.st.done .chara{animation:jump .5s 2}
+.st.done .aura{opacity:1}
+.st .spark{position:absolute;top:60px;font-size:20px;color:var(--sun);-webkit-text-stroke:1.5px var(--line);opacity:0;pointer-events:none}
+.st.done .spark{animation:spark .9s}
+
+.plane{position:absolute;left:0;top:0;width:34px;z-index:8;pointer-events:none;filter:drop-shadow(2px 3px 0 #1b1d3a66)}
+
+.stamp{position:absolute;inset:0;z-index:9;display:grid;place-items:center;pointer-events:none;opacity:0}
+.stamp::before{content:"";position:absolute;inset:-50%;background:repeating-conic-gradient(#fff0 0 4deg,#ffffffcc 4deg 5deg);animation:spin 6s linear infinite}
+.stamp div{position:relative;text-align:center;transform:scale(.3) rotate(-12deg)}
+.stamp b{display:block;font-family:"Dela Gothic One";font-weight:400;font-size:clamp(56px,11vw,110px);color:var(--pink);-webkit-text-stroke:4px var(--line);paint-order:stroke fill;text-shadow:7px 7px 0 var(--line);line-height:1}
+.stamp span{display:inline-block;margin-top:6px;background:var(--line);color:#fff;font-weight:800;padding:4px 16px;border-radius:99px}
+.stamp.show{animation:fade 2.6s}
+.stamp.show div{animation:slam 2.6s cubic-bezier(.2,1.6,.4,1)}
+.note{position:absolute;left:14px;bottom:10px;z-index:3;font-size:13px;color:light-dark(#8a4f6c,#b9bde8);font-weight:700}
+
+/* side */
+.side{display:grid;gap:18px;align-content:start}
+form{padding:14px 16px;display:grid;gap:10px}
+.row{display:flex;gap:8px}
+#mi{flex:1;height:48px;border:3px solid var(--line);border-radius:14px;padding:0 14px;font-size:16px;background:var(--bg)}
+.go{height:48px;padding:0 18px;border:3px solid var(--line);border-radius:14px;background:var(--pink);color:#fff;font-weight:800;box-shadow:3px 3px 0 var(--line);cursor:pointer;white-space:nowrap}
+.go:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:36px;border:2px solid var(--line);border-radius:99px;background:var(--card);padding:2px 12px;font-size:13px;font-weight:700;cursor:pointer}
+.chips button:hover{background:var(--sun);color:#1b1d3a}
+#board{max-height:300px;overflow:auto;padding:6px 16px 14px}
+.ms{margin-top:10px}
+.ms h3{margin:0 0 6px;font-size:15px;display:flex;gap:8px;align-items:center}
+.ms h3 em{font-style:normal;font-size:12px;border:2px solid var(--line);border-radius:99px;padding:0 8px;background:var(--sun);color:#1b1d3a}
+.ms h3 em.ok{background:#3dff9a}
+.tk{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 0;border-top:1.5px dashed light-dark(#cfd3ea,#333a80);font-size:14px}
+.dot{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);overflow:hidden;background:var(--c)}
+.dot svg{width:150%;margin:-6px 0 0 -25%}
+.tk small{font-size:12px;font-weight:800;color:var(--soft)}
+.tk .bar{width:100%;height:7px;margin-top:3px;border-width:1.5px}
+.empty{color:var(--soft);font-size:14px;padding:8px 0}
+#log{height:300px;overflow:auto;padding:10px 16px;display:flex;flex-direction:column;gap:10px}
+.msg{display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;align-items:start;animation:in .3s}
+.msg .dot{width:34px;height:34px}
+.msg p{margin:0;background:var(--bg);border:2px solid var(--line);border-radius:4px 14px 14px 14px;padding:5px 10px;font-size:14px}
+.msg p b{color:var(--c2,var(--ink));margin-inline-end:6px}
+.msg.you p{background:var(--sun);color:#1b1d3a}
+
+footer{border-top:3px solid var(--line);background:var(--line);color:#fff;overflow:hidden;white-space:nowrap;font-weight:700;font-size:14px;padding:8px 0}
+footer div{display:inline-block;animation:ticker 40s linear infinite;padding-left:100%}
+
+@keyframes bob{50%{transform:translateY(-5px)}}
+@keyframes jump{50%{transform:translateY(-22px)}}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes talk{from{opacity:0}to{opacity:1}}
+@keyframes pulse{50%{transform:scale(1.12);opacity:.5}}
+@keyframes type{to{width:20%}}
+@keyframes spark{0%{opacity:1;transform:translate(0,0) scale(.5)}100%{opacity:0;transform:translate(0,-40px) scale(1.4)}}
+@keyframes pop{0%{transform:translateX(-50%) scale(.6)}70%{transform:translateX(-50%) scale(1.08)}}
+@keyframes drift{from{transform:translateX(-200px)}to{transform:translateX(110vw)}}
+@keyframes fall{0%{transform:translate(0,0) rotate(0)}100%{transform:translate(-120px,720px) rotate(540deg)}}
+@keyframes twinkle{to{opacity:calc(var(--stars)*.4)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fade{0%,100%{opacity:0}10%,80%{opacity:1}}
+@keyframes slam{0%{transform:scale(3) rotate(-12deg)}15%,85%{transform:scale(1) rotate(-6deg)}100%{transform:scale(1.2) rotate(-6deg)}}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+@keyframes ticker{to{transform:translateX(-100%)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <div class="logo"><h1>AI Agency</h1><span class="jp">エージェント社</span></div>
+  <span class="live"><i></i> Studio online</span>
+  <div class="stats">
+    <div class="stat"><b id="sM">0</b><span>Missions done</span></div>
+    <div class="stat"><b id="sT">0</b><span>Tasks done</span></div>
+    <div class="stat"><b id="sK">0</b><span>Tokens used</span></div>
+  </div>
+</div></header>
+
+<main>
+  <section class="panel">
+    <div class="ph"><h2>The studio</h2><small id="busy">0 of 6 agents working</small></div>
+    <div class="studio" id="studio">
+      <div class="sun"></div>
+      <div class="floor"></div>
+      <div class="grid" id="grid"></div>
+      <div class="stamp" id="stamp"><div><b>完成!</b><span id="stampTxt">Mission complete</span></div></div>
+      <div class="note">Simulated team: the agents are animated, not connected to a real model.</div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <section class="panel">
+      <div class="ph"><h2>New mission</h2></div>
+      <form id="f">
+        <div class="row"><input id="mi" maxlength="80" placeholder="What should the team make?" autocomplete="off" aria-label="Mission"><button class="go" type="submit">Launch</button></div>
+        <div class="chips" id="chips"></div>
+      </form>
+    </section>
+    <section class="panel">
+      <div class="ph"><h2>Task board</h2><small id="qn">0 tasks</small></div>
+      <div id="board"></div>
+    </section>
+    <section class="panel">
+      <div class="ph"><h2>Team chat</h2></div>
+      <div id="log" aria-live="polite"></div>
+    </section>
+  </aside>
+</main>
+<footer><div id="tick">Aiko is directing · Ren is reading the internet · Mika is choosing between two nearly identical pinks · Kaito says it works on his machine · Yuki is on draft four · Sora found one more bug</div></footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const rnd=(a,b)=>a+Math.random()*(b-a);
+
+const A=[
+ {id:'aiko',name:'Aiko',role:'Director',jp:'監督',hair:'#ff7eb6',eye:'#8a3cff',out:'#2b2d5c',c:'#ff4f9a',style:'long',acc:'ribbon',
+  think:['Checking the roadmap','Reviewing the plan','Unblocking the team','Who needs coffee?'],start:[],done:[]},
+ {id:'ren',name:'Ren',role:'Researcher',jp:'調査',hair:'#3a3f8f',eye:'#2fb5ff',out:'#e8f0ff',c:'#2fb5ff',style:'spiky',acc:'glasses',
+  think:['Reading 40 tabs','Comparing competitors','Citing sources','Found a great stat'],start:['On it, pulling sources now.','Starting the deep dive.'],done:['Research brief is up. Three key insights.','Done. The data says go for it.']},
+ {id:'mika',name:'Mika',role:'Designer',jp:'デザイン',hair:'#ffd34d',eye:'#ff7a2f',out:'#ff9fc8',c:'#ff9f2f',style:'twin',acc:'beret',
+  think:['Picking the palette','Kerning the logo','More sparkle','Moodboard time'],start:['Ooh, fun brief. Sketching!','Opening the canvas.'],done:['Visuals ready. It looks so cute!','Key art delivered, check the moodboard.']},
+ {id:'kaito',name:'Kaito',role:'Engineer',jp:'開発',hair:'#23263a',eye:'#34e0a1',out:'#3a3f5c',c:'#34e0a1',style:'messy',acc:'headset',
+  think:['npm install…','Fixing a typo','Shipping it','Refactoring a bit'],start:['Spinning up the repo.','Coding mode: on.'],done:['Build is green. Deployed to staging.','Shipped. Zero warnings, mostly.']},
+ {id:'yuki',name:'Yuki',role:'Copywriter',jp:'執筆',hair:'#e9f1ff',eye:'#4f7cff',out:'#7cc6ff',c:'#4f7cff',style:'bob',acc:'catears',
+  think:['Writing the hook','Draft number four','Punching up the headline','Trimming adjectives'],start:['Grabbing my notebook.','Let me find the right words.'],done:['Copy is done. The headline slaps.','Messaging locked in.']},
+ {id:'sora',name:'Sora',role:'QA',jp:'品質',hair:'#ff7a3d',eye:'#2a9d5c',out:'#ffe36e',c:'#ffcf2f',style:'pony',acc:'star',
+  think:['Clicking everything','Testing on mobile','Found a bug!','Double-checking'],start:['Time to break things!','Test plan loaded.'],done:['All checks pass. Approved!','Tested on 6 devices. Ship it!']}
+];
+const by=Object.fromEntries(A.map(a=>[a.id,a]));
+const idle=['Coffee time~','Stretching…','Humming a song','Tidying the desk','Zzz…','Reading manga'];
+
+function chara(a){
+ const ink='#1b1d3a',h=a.hair,g='g'+a.id;
+ const back={
+  long:'M20 62 Q14 14 60 12 Q106 14 100 62 L104 128 Q84 118 60 122 Q36 118 16 128 Z',
+  twin:'M24 64 Q18 16 60 14 Q102 16 96 64 Z M24 46 Q-4 70 6 122 Q18 102 28 80Z M96 46 Q124 70 114 122 Q102 102 92 80Z',
+  spiky:'M22 70 L8 44 L26 40 L18 14 L42 24 L50 2 L64 18 L82 4 L84 26 L106 20 L96 42 L112 48 L98 70 Z',
+  messy:'M22 70 Q10 50 20 40 Q12 22 34 20 Q40 4 60 12 Q78 2 88 20 Q110 22 100 44 Q110 56 98 70Z',
+  bob:'M18 70 Q12 14 60 12 Q108 14 102 70 Q102 96 90 98 L30 98 Q18 96 18 70Z',
+  pony:'M24 66 Q18 16 60 14 Q102 16 96 66 Z M90 26 Q128 34 120 96 Q110 74 96 60Z'}[a.style];
+ const eye=x=>`<ellipse cx="${x}" cy="68" rx="8.5" ry="10.5" fill="#fff"/><ellipse cx="${x}" cy="69.5" rx="7" ry="9" fill="url(#${g})"/><ellipse cx="${x}" cy="71.5" rx="3.2" ry="4.4" fill="${ink}"/><circle cx="${x-2.6}" cy="65" r="2.8" fill="#fff"/><circle cx="${x+2.8}" cy="74" r="1.3" fill="#fff"/><path d="M${x-10} 62 Q${x} 53 ${x+10} 61" stroke="${ink}" stroke-width="3.2" fill="none" stroke-linecap="round"/>`;
+ const acc={
+  ribbon:`<path d="M80 18 L96 6 L96 30Z M80 18 L64 6 L64 30Z" fill="${a.c}" stroke="${ink}" stroke-width="2"/><circle cx="80" cy="18" r="4" fill="#fff" stroke="${ink}" stroke-width="2"/>`,
+  glasses:`<g fill="none" stroke="${ink}" stroke-width="2.4"><circle cx="46" cy="69" r="12"/><circle cx="74" cy="69" r="12"/><path d="M58 68 h4"/></g>`,
+  beret:`<ellipse cx="56" cy="20" rx="34" ry="11" fill="#e2405c" stroke="${ink}" stroke-width="2"/><circle cx="56" cy="8" r="3.5" fill="#e2405c" stroke="${ink}" stroke-width="2"/>`,
+  headset:`<path d="M24 64 Q22 14 60 14 Q98 14 96 64" stroke="#2a2d44" stroke-width="5" fill="none"/><rect x="16" y="56" width="12" height="20" rx="5" fill="${a.c}" stroke="${ink}" stroke-width="2"/><rect x="92" y="56" width="12" height="20" rx="5" fill="${a.c}" stroke="${ink}" stroke-width="2"/><path d="M22 74 Q26 90 46 88" stroke="#2a2d44" stroke-width="3" fill="none"/>`,
+  catears:`<path d="M28 34 L30 4 L52 22Z M92 34 L90 4 L68 22Z" fill="${h}" stroke="${ink}" stroke-width="2"/><path d="M32 26 L33 12 L44 21Z M88 26 L87 12 L76 21Z" fill="#ffb7d3"/>`,
+  star:`<path d="M88 22 l4 8 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z" fill="#ffd34d" stroke="${ink}" stroke-width="2"/>`}[a.acc];
+ return `<svg viewBox="0 0 120 140" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${ink}"/><stop offset=".45" stop-color="${a.eye}"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+ <path d="${back}" fill="${h}" stroke="${ink}" stroke-width="2.5" stroke-linejoin="round"/>
+ <rect x="53" y="88" width="14" height="14" fill="#ffe6d5" stroke="${ink}" stroke-width="2"/>
+ <path d="M24 140 Q26 104 60 100 Q94 104 96 140Z" fill="${a.out}" stroke="${ink}" stroke-width="2.5"/>
+ <path d="M48 101 L60 116 L72 101Z" fill="#fff" stroke="${ink}" stroke-width="2"/>
+ <ellipse cx="60" cy="64" rx="32" ry="31" fill="#ffe6d5" stroke="${ink}" stroke-width="2.5"/>
+ <ellipse cx="40" cy="81" rx="6" ry="3" fill="#ff8fb1" opacity=".6"/><ellipse cx="80" cy="81" rx="6" ry="3" fill="#ff8fb1" opacity=".6"/>
+ <g class="eyes">${eye(46)}${eye(74)}</g>
+ <path d="M55 85 Q60 89 65 85" stroke="${ink}" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+ <ellipse class="mo" cx="60" cy="87" rx="4" ry="3.5" fill="#c2405c" stroke="${ink}" stroke-width="1.8"/>
+ <path d="M26 62 Q22 20 60 18 Q98 20 94 62 L88 44 L82 58 L75 36 L67 54 L60 32 L53 54 L45 36 L38 58 L32 44Z" fill="${h}" stroke="${ink}" stroke-width="2.5" stroke-linejoin="round"/>
+ <path d="M26 54 Q20 84 28 98 L33 62Z M94 54 Q100 84 92 98 L87 62Z" fill="${h}" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>
+ <path d="M60 20 Q50 0 70 4" stroke="${ink}" stroke-width="2.5" fill="none"/>
+ ${acc}</svg>`;
+}
+const dot=a=>`<span class="dot" style="--c:${a.c}">${chara(a)}</span>`;
+
+// studio scene
+$('#grid').innerHTML=A.map(a=>`<div class="st" id="st-${a.id}" style="--c:${a.c}">
+ <div class="bubble">Ready!</div><div class="aura"></div><div class="spark">✦</div>
+ <div class="chara">${chara(a)}</div>
+ <div class="desk"><div class="screen"><i></i><i></i><i></i></div></div>
+ <div class="tag"><b>${a.name}</b><span>${a.role} · ${a.jp}</span></div>
+ <div class="bar"><i></i></div></div>`).join('');
+const studio=$('#studio');
+studio.insertAdjacentHTML('beforeend',
+ [[60,140,28],[260,90,40],[180,60,22]].map(([w,t,d],i)=>`<div class="cloud" style="width:${w+60}px;top:${t-60}px;animation-duration:${d}s;animation-delay:-${i*9}s"></div>`).join('')+
+ Array.from({length:16},(_,i)=>`<span class="petal" style="left:${rnd(5,105)}%;animation-duration:${rnd(7,13)}s;animation-delay:-${rnd(0,12)}s;opacity:${rnd(.5,.95)}"></span>`).join(''));
+
+A.forEach(a=>{a.el=$('#st-'+a.id);a.bub=a.el.querySelector('.bubble');a.bar=a.el.querySelector('.bar i');a.task=null});
+function say(a,t){a.bub.textContent=t;a.bub.classList.remove('pop');void a.bub.offsetWidth;a.bub.classList.add('pop')}
+function mode(a,m){a.el.classList.remove('work','done');if(m)a.el.classList.add(m)}
+
+// chat
+const log=$('#log');
+function post(who,text){
+ const a=by[who],d=document.createElement('div');
+ d.className='msg'+(a?'':' you');
+ d.innerHTML=a?dot(a)+'<p><b></b><span></span></p>':`<span class="dot" style="--c:#ffd34d;display:grid;place-items:center;font-weight:800;font-size:13px;color:#1b1d3a">You</span><p><b></b><span></span></p>`;
+ const b=d.querySelector('b');b.textContent=a?a.name:'You';if(a)b.style.color=a.c;
+ d.querySelector('span:last-child').textContent=text;
+ log.append(d);while(log.children.length>60)log.firstChild.remove();
+ log.scrollTop=log.scrollHeight;
+}
+
+// paper plane
+const planeSvg=c=>`<svg viewBox="0 0 40 30"><path d="M2 14 L38 2 L24 28 L18 18Z" fill="#fff" stroke="#1b1d3a" stroke-width="2" stroke-linejoin="round"/><path d="M18 18 L38 2" stroke="${c}" stroke-width="2"/></svg>`;
+function fly(from,to,c,cb){
+ const r=studio.getBoundingClientRect(),p=e=>{const b=e.el.querySelector('.chara').getBoundingClientRect();return[b.left-r.left+b.width/2-17,b.top-r.top+b.height/3]};
+ const [x1,y1]=p(by[from]),[x2,y2]=p(by[to]),el=document.createElement('div');
+ el.className='plane';el.innerHTML=planeSvg(c);studio.append(el);
+ const ang=Math.atan2(y2-y1,x2-x1)*180/Math.PI;
+ const an=el.animate([{transform:`translate(${x1}px,${y1}px) rotate(${ang}deg) scale(.6)`},{transform:`translate(${(x1+x2)/2}px,${Math.min(y1,y2)-70}px) rotate(${ang}deg) scale(1.1)`},{transform:`translate(${x2}px,${y2}px) rotate(${ang}deg) scale(.6)`}],{duration:900,easing:'ease-in-out'});
+ an.onfinish=()=>{el.remove();cb&&cb()};
+}
+
+// missions
+const S={m:0,t:0,k:0},missions=[];let mid=0;
+const presets=['Launch a cozy café website','Viral TikTok campaign for sneakers','Mobile app for plant lovers','Brand kit for an indie game','Weekly newsletter for a bakery'];
+$('#chips').innerHTML=presets.map(p=>`<button type="button">${esc(p)}</button>`).join('');
+$('#chips').addEventListener('click',e=>{if(e.target.tagName==='BUTTON')launch(e.target.textContent)});
+$('#f').addEventListener('submit',e=>{e.preventDefault();const v=$('#mi').value.trim();if(v){launch(v);$('#mi').value=''}});
+
+function launch(text){
+ const m={id:++mid,text,s:'plan',tasks:[]};missions.push(m);
+ post(null,text);
+ const ai=by.aiko;mode(ai,'work');say(ai,'Planning…');
+ setTimeout(()=>post('aiko',pick(['Got it! Splitting this into tasks.','Ooh, good one. Assembling the team!','Leave it to us!'])),500);
+ setTimeout(()=>{
+  const plan=[['ren','Research audience & references',[]],['yuki','Write the messaging & copy',[0]],['mika','Design key visuals',[0]],['kaito','Build it',[1,2]],['sora','Test & sign off',[3]]];
+  m.tasks=plan.map(([a,t,dep],i)=>({i,a,t,dep,s:'todo',p:0,m}));
+  m.s='run';
+  post('aiko',`Plan ready: ${m.tasks.length} tasks. Ren goes first!`);
+  if(!missions.some(x=>x.s==='plan')){mode(ai,null);say(ai,'Supervising')}
+  render();
+ },1800);
+ render();
+}
+
+function render(){
+ const act=missions.filter(m=>m.s!=='gone').slice(-4).reverse();
+ const n=missions.reduce((s,m)=>s+m.tasks.filter(t=>t.s!=='done').length,0);
+ $('#qn').textContent=n+(n===1?' task open':' tasks open');
+ $('#board').innerHTML=act.length?act.map(m=>`<div class="ms"><h3>${esc(m.text)} <em class="${m.s==='done'?'ok':''}">${m.s==='plan'?'Planning':m.s==='done'?'Complete':'In progress'}</em></h3>
+  ${m.tasks.map(t=>{const a=by[t.a];return`<div class="tk" style="--c:${a.c}">${dot(a)}<div>${esc(t.t)}<div class="bar"><i style="width:${t.p|0}%"></i></div></div><small>${{todo:'Waiting',fly:'Sent',doing:(t.p|0)+'%',done:'Done'}[t.s]}</small></div>`}).join('')}</div>`).join(''):'<div class="empty">No missions yet. Launch one above.</div>';
+ const busy=A.filter(a=>a.el.classList.contains('work')).length;
+ $('#busy').textContent=`${busy} of 6 agents working`;
+ $('#sM').textContent=S.m;$('#sT').textContent=S.t;$('#sK').textContent=S.k.toLocaleString();
+}
+
+let beat=0;
+setInterval(()=>{
+ beat++;
+ for(const m of missions){
+  if(m.s!=='run')continue;
+  for(const t of m.tasks){
+   const a=by[t.a];
+   if(t.s==='todo'&&!a.task&&t.dep.every(d=>m.tasks[d].s==='done')){
+    t.s='fly';a.task=t;
+    say(by.aiko,`${a.name}, you're up!`);
+    fly('aiko',t.a,a.c,()=>{t.s='doing';mode(a,'work');say(a,pick(a.think));post(t.a,pick(a.start))});
+   }else if(t.s==='doing'){
+    t.p=Math.min(100,t.p+rnd(1.2,3.4));a.bar.style.width=t.p+'%';
+    S.k+=Math.floor(rnd(40,180));
+    if(beat%12===0)say(a,pick(a.think));
+    if(t.p>=100){
+     t.s='done';a.task=null;S.t++;mode(a,'done');say(a,'Done!');post(t.a,pick(a.done));
+     fly(t.a,'aiko',a.c);
+     setTimeout(()=>{if(!a.task){mode(a,null);a.bar.style.width='0';say(a,pick(idle))}},1400);
+     if(m.tasks.every(x=>x.s==='done'))finish(m);
+    }
+   }
+  }
+ }
+ if(beat%30===0){const f=A.filter(a=>!a.task&&!a.el.classList.contains('work'));if(f.length)say(pick(f),pick(idle))}
+ render();
+},200);
+
+function finish(m){
+ m.s='done';S.m++;
+ const ai=by.aiko;mode(ai,'done');say(ai,'Great work, team!');
+ setTimeout(()=>post('aiko',`Mission complete: “${m.text}”. Everyone gets mochi!`),900);
+ setTimeout(()=>{mode(ai,null)},1500);
+ $('#stampTxt').textContent=m.text.length>34?m.text.slice(0,32)+'…':m.text;
+ const st=$('#stamp');st.classList.remove('show');void st.offsetWidth;st.classList.add('show');
+}
+
+render();
+post('aiko','Good morning, team! First mission is already in. Ganbarou!');
+setTimeout(()=>launch(presets[0]),900);
+}
+</script>
+</body>
+</html>
