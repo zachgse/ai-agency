@@ -10,7 +10,7 @@ h1,h2{font-family:var(--disp);font-weight:400;line-height:1.05}
 button,input{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 
-.top{background:var(--sky);border-bottom:3px solid var(--line);color:#fff}
+.top{position:sticky;top:0;z-index:20;background:var(--sky);border-bottom:3px solid var(--line);color:#fff}
 .top .in{max-width:1600px;margin:auto;padding:8px 12px;display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center}
 .logo{display:flex;align-items:center;gap:12px}
 .logo h1{font-size:clamp(26px,4vw,40px);color:#fff;-webkit-text-stroke:2px var(--line);paint-order:stroke fill;text-shadow:4px 4px 0 var(--line)}
