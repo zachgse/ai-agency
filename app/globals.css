@@ -119,6 +119,7 @@ form{padding:10px 12px;display:grid;gap:8px}
 .msg .dot{width:34px;height:34px}
 .msg p{margin:0;background:var(--bg);border:2px solid var(--line);border-radius:4px 14px 14px 14px;padding:5px 10px;font-size:14px;overflow-wrap:anywhere}
 .msg p b{margin-inline-end:6px}
+.msg p span{white-space:pre-line}
 .msg.you p{background:var(--sun);color:#1b1d3a}
 
 footer{border-top:3px solid var(--line);background:var(--line);color:#fff;overflow:hidden;white-space:nowrap;font-weight:700;font-size:14px;padding:8px 0}

@@ -120,12 +120,12 @@ export default function AgentModal({ target, team, removed = [], ready, error, o
             <label className="fld">
               <span>Model</span>
               <select value={d.model} onChange={set('model')}>
-                {MODELS.map((m) => <option key={m.id} value={m.id}>{m.id === 'inherit' ? (director ? 'Team default (AGENCY_MODEL)' : "Team default (the director's model)") : m.label}</option>)}
+                {MODELS.map((m) => <option key={m.id} value={m.id}>{m.id === 'inherit' ? (director ? 'Team default (AGENCY_MODEL, Opus 5.5)' : "Team default (the orchestrator's model)") : m.label}</option>)}
               </select>
             </label>
-            {!director && field('When should the director use them?', 'description', { required: true, maxLength: 300 })}
+            {!director && field('When should the orchestrator use them?', 'description', { required: true, maxLength: 300 })}
             <label className="fld">
-              <span>{director ? 'Extra instructions for the director (optional)' : 'Instructions (their prompt)'}</span>
+              <span>{director ? 'Extra instructions for the orchestrator (optional)' : 'Instructions (their prompt)'}</span>
               <textarea value={d.prompt} onChange={set('prompt')} required={!director} maxLength={4000} rows={5} />
             </label>
             {!director && (

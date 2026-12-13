@@ -50,19 +50,20 @@ export function fromHook(h: Raw): StudioEvent[] {
 
 export function describe(tool: string, i: ToolInput): { agent: string; text: string } {
   const f = base(i.file_path || i.notebook_path || i.path);
-  if (tool === 'Read') return { agent: 'ren', text: `Reading ${f || 'a file'}` };
-  if (tool === 'Grep') return { agent: 'ren', text: `Searching for “${cut(i.pattern, 30)}”` };
-  if (tool === 'Glob') return { agent: 'ren', text: `Looking for ${cut(i.pattern, 30)}` };
-  if (tool === 'WebSearch') return { agent: 'ren', text: `Searching the web: ${cut(i.query, 40)}` };
-  if (tool === 'WebFetch') return { agent: 'ren', text: 'Reading a web page' };
+  if (tool === 'Read') return { agent: 'finder', text: `Reading ${f || 'a file'}` };
+  if (tool === 'Grep') return { agent: 'finder', text: `Searching for “${cut(i.pattern, 30)}”` };
+  if (tool === 'Glob') return { agent: 'finder', text: `Looking for ${cut(i.pattern, 30)}` };
+  if (tool === 'WebSearch') return { agent: 'researcher', text: `Searching the web: ${cut(i.query, 40)}` };
+  if (tool === 'WebFetch') return { agent: 'researcher', text: 'Reading a web page' };
   if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(tool)) {
-    const agent = /\.(css|scss|sass|less|svg|png|jpe?g|gif|webp|ico)$/i.test(f) ? 'mika'
-      : /\.(md|mdx|txt|rst)$/i.test(f) ? 'yuki' : 'kaito';
+    const agent = /\.(sql|prisma)$|(^|[\\/])(migrations?|schema)[\\/]/i.test(String(i.file_path ?? '')) || /schema\.\w+$/i.test(f) ? 'database'
+      : /\.(test|spec)\.\w+$/i.test(f) ? 'tester'
+      : /\.(md|mdx|txt|rst)$/i.test(f) ? 'architect' : 'coder';
     return { agent, text: `${tool === 'Write' ? 'Writing' : 'Editing'} ${f || 'a file'}` };
   }
-  if (tool === 'Bash' || tool === 'PowerShell') return { agent: 'sora', text: i.description ? cut(i.description, 50) : `Running ${cut(i.command, 40)}` };
+  if (tool === 'Bash' || tool === 'PowerShell') return { agent: 'tester', text: i.description ? cut(i.description, 50) : `Running ${cut(i.command, 40)}` };
   if (tool === 'Agent' || tool === 'Task') return { agent: 'aiko', text: `Briefing a helper: ${cut(i.description, 40)}` };
   if (tool === 'TodoWrite') return { agent: 'aiko', text: 'Updating the plan' };
-  if (tool.startsWith('mcp__')) return { agent: 'yuki', text: `Using ${cut((tool.split('__').pop() ?? '').replace(/_/g, ' '), 30)}` };
+  if (tool.startsWith('mcp__')) return { agent: 'researcher', text: `Using ${cut((tool.split('__').pop() ?? '').replace(/_/g, ' '), 30)}` };
   return { agent: 'aiko', text: `Using ${cut(tool, 30) || 'a tool'}` };
 }

@@ -3,7 +3,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { ACCS, AGENTS, MODELS, ROLE_TEMPLATES, STYLES, TEAM_TOOLS } from './agents';
-import type { Character, TeamAgent, TeamResponse, TeamTool } from './types';
+import { exportTeam } from './export';
+import { ROLE } from './prompts';
+import type { Character, TeamAgent, TeamResponse } from './types';
 
 type Raw = Record<string, unknown>;
 /** What data/agents.json holds per agent id: changed fields, or { deleted: true } for a removed built-in. */
@@ -18,25 +20,6 @@ const MAX_CUSTOM = 12;
 const ID = /^[a-z][a-z0-9_-]{1,23}$/;
 const RESERVED = new Set([DIRECTOR, 'director', 'main', 'lead', 'you', 'user', 'agent', 'team', 'claude', 'default',
   'general-purpose', 'explore', 'plan', 'statusline-setup', 'output-style-setup', '__proto__', 'constructor', 'prototype']);
-
-// SDK definitions of the built-in teammates. `short` is how the director's team list names them.
-const ROLE: Record<string, { short: string; description: string; prompt: string; tools: TeamTool[] }> = {
-  ren: { short: 'research', description: 'Researcher. Use when the mission needs outside knowledge: audience, competitors, references, docs.',
-    prompt: 'You are Ren, the researcher. Research the brief (use web search when useful). In a new project, write research.md: audience, 3-5 references, key insights, recommendations.',
-    tools: ['Read', 'Write', 'Glob', 'Grep', 'WebSearch', 'WebFetch'] },
-  mika: { short: 'design and styling', description: 'Designer. Use for visual work: palette, typography, layout, spacing, CSS and SVG assets.',
-    prompt: 'You are Mika, the designer. In a new project, write design.md (palette with hex values, fonts, layout, motifs) and put assets in assets/. In an existing project, make the visual changes directly in its styles and components.',
-    tools: ['Read', 'Write', 'Edit', 'Glob', 'Grep'] },
-  kaito: { short: 'code', description: 'Engineer. Use to build or change code: features, flows, components, APIs, bug fixes.',
-    prompt: 'You are Kaito, the engineer. In a new project, build the deliverable as working files (read research.md, copy.md, design.md if present). In an existing project, make the code changes in place.',
-    tools: ['Read', 'Write', 'Edit', 'Glob', 'Grep'] },
-  yuki: { short: 'copy', description: 'Copywriter. Use for wording: headlines, UI text, messaging, docs, emails.',
-    prompt: 'You are Yuki, the copywriter. In a new project, write copy.md with all the words the deliverable needs. In an existing project, edit the wording in place.',
-    tools: ['Read', 'Write', 'Edit', 'Glob', 'Grep'] },
-  sora: { short: 'QA, always last', description: 'QA. Use last, to review what changed, fix small problems and report.',
-    prompt: 'You are Sora, QA. Review the files the team created or changed against the brief: broken references or imports, missing pieces, copy errors, accessibility basics. Fix small issues directly. In a new project, write qa-report.md; in an existing project, report in your reply only.',
-    tools: ['Read', 'Write', 'Edit', 'Glob', 'Grep'] },
-};
 
 const LINES = {
   think: ['Thinking it over', 'Taking notes', 'Almost there', 'Double-checking'],
@@ -107,6 +90,7 @@ function merge(saved: Saved): TeamAgent[] {
     const base = defaults(a), out: TeamAgent = { ...base };
     const own = Object.hasOwn(saved, a.id) && isObject(saved[a.id]) ? saved[a.id] : {};
     for (const [k, clean] of Object.entries(fieldsFor(a.id))) {
+      if (!Object.hasOwn(own, k)) continue; // unchanged: keep the default (a missing model must not become 'inherit')
       const v = clean(own[k]);
       if (v !== undefined) (out as unknown as Raw)[k] = v;
     }
@@ -122,17 +106,20 @@ function merge(saved: Saved): TeamAgent[] {
     for (const [k, clean] of Object.entries(MEMBER)) out[k] = clean(own[k]);
     if (Object.keys(MEMBER).every((k) => out[k] !== undefined)) custom.push(out as unknown as TeamAgent);
   }
-  // Sora (QA) stays last.
-  return [...builtins.filter((a) => a.id !== 'sora'), ...custom, ...builtins.filter((a) => a.id === 'sora')];
+  return [...builtins, ...custom];
 }
 
 // Deleted built-ins, with their default settings, so the UI can offer to bring them back.
 const removedBuiltins = (saved: Saved): TeamAgent[] => AGENTS.filter((a) => a.id !== DIRECTOR && isDeleted(saved, a.id)).map(defaults);
 const result = (id: string, saved: Saved): SaveResult => ({ id, agents: merge(saved), removed: removedBuiltins(saved) });
 
+// The first load in each server process also refreshes the Claude Code export (~/.claude/agents).
+let exported = false;
 export async function loadTeam(): Promise<TeamResponse> {
   const { saved, error } = await readStore();
-  return { agents: merge(saved), removed: removedBuiltins(saved), error };
+  const agents = merge(saved);
+  if (!exported && !error) { exported = true; await exportTeam(agents); }
+  return { agents, removed: removedBuiltins(saved), error };
 }
 
 // Saves run one at a time so two requests can't overwrite each other.
@@ -147,6 +134,7 @@ const fail = (error: string, status = 400): Fail => ({ error, status });
 async function commit(id: string, next: Saved): Promise<SaveResult> {
   try { await writeStore(next); }
   catch (err) { return fail(`Could not save: ${(err as Error).message}`, 500); }
+  await exportTeam(merge(next));
   return result(id, next);
 }
 

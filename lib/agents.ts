@@ -1,36 +1,45 @@
 import type { Accessory, Character, HairStyle, Look, RoleTemplate, TeamTool } from './types';
 
 export const AGENTS: Character[] = [
-  { id: 'aiko', name: 'Aiko', role: 'Director', jp: '監督', hair: '#ff7eb6', eye: '#8a3cff', out: '#2b2d5c', c: '#ff4f9a', style: 'long', acc: 'ribbon',
-    think: ['Checking the roadmap', 'Reviewing the plan', 'Unblocking the team', 'Who needs coffee?'], start: [], done: [] },
-  { id: 'ren', name: 'Ren', role: 'Researcher', jp: '調査', hair: '#3a3f8f', eye: '#2fb5ff', out: '#e8f0ff', c: '#2fb5ff', style: 'spiky', acc: 'glasses',
-    think: ['Reading 40 tabs', 'Comparing competitors', 'Citing sources', 'Found a great stat'],
-    start: ['On it, pulling sources now.', 'Starting the deep dive.'],
-    done: ['Research brief is up. Three key insights.', 'Done. The data says go for it.'] },
-  { id: 'mika', name: 'Mika', role: 'Designer', jp: 'デザイン', hair: '#ffd34d', eye: '#ff7a2f', out: '#ff9fc8', c: '#ff9f2f', style: 'twin', acc: 'beret',
-    think: ['Picking the palette', 'Kerning the logo', 'More sparkle', 'Moodboard time'],
-    start: ['Ooh, fun brief. Sketching!', 'Opening the canvas.'],
-    done: ['Visuals ready. It looks so cute!', 'Key art delivered, check the moodboard.'] },
-  { id: 'kaito', name: 'Kaito', role: 'Engineer', jp: '開発', hair: '#23263a', eye: '#34e0a1', out: '#3a3f5c', c: '#34e0a1', style: 'messy', acc: 'headset',
-    think: ['npm install…', 'Fixing a typo', 'Shipping it', 'Refactoring a bit'],
-    start: ['Spinning up the repo.', 'Coding mode: on.'],
-    done: ['Build is green. Deployed to staging.', 'Shipped. Zero warnings, mostly.'] },
-  { id: 'yuki', name: 'Yuki', role: 'Copywriter', jp: '執筆', hair: '#e9f1ff', eye: '#4f7cff', out: '#7cc6ff', c: '#4f7cff', style: 'bob', acc: 'catears',
-    think: ['Writing the hook', 'Draft number four', 'Punching up the headline', 'Trimming adjectives'],
-    start: ['Grabbing my notebook.', 'Let me find the right words.'],
-    done: ['Copy is done. The headline slaps.', 'Messaging locked in.'] },
-  { id: 'sora', name: 'Sora', role: 'QA', jp: '品質', hair: '#ff7a3d', eye: '#2a9d5c', out: '#ffe36e', c: '#ffcf2f', style: 'pony', acc: 'star',
-    think: ['Clicking everything', 'Testing on mobile', 'Found a bug!', 'Double-checking'],
-    start: ['Time to break things!', 'Test plan loaded.'],
-    done: ['All checks pass. Approved!', 'Tested on 6 devices. Ship it!'] },
+  { id: 'aiko', name: 'Aiko', role: 'Orchestrator', jp: '監督', hair: '#ff7eb6', eye: '#8a3cff', out: '#2b2d5c', c: '#ff4f9a', style: 'long', acc: 'ribbon',
+    think: ['Checking the plan', 'Who goes next?', 'Reading reports', 'Unblocking the team'], start: [], done: [] },
+  { id: 'finder', name: 'Ren', role: 'Directory finder', jp: '探索', hair: '#3a3f8f', eye: '#2fb5ff', out: '#e8f0ff', c: '#2fb5ff', style: 'spiky', acc: 'glasses',
+    think: ['Mapping folders', 'Following imports', 'Grepping', 'Found the entry point'],
+    start: ['Mapping the codebase.', 'Finding the files.'],
+    done: ['Here is the map.', 'Files located.'] },
+  { id: 'researcher', name: 'Hana', role: 'Docs researcher', jp: '資料', hair: '#1f4f5c', eye: '#2fc6c6', out: '#dff7f7', c: '#2fc6c6', style: 'pony', acc: 'glasses',
+    think: ['Reading the docs', 'Checking versions', 'Comparing APIs', 'Citing sources'],
+    start: ['Pulling up the docs.', 'Looking it up.'],
+    done: ['Docs summarized.', 'Found the answer, with links.'] },
+  { id: 'architect', name: 'Kenji', role: 'Architect', jp: '設計', hair: '#2b2d5c', eye: '#a56bff', out: '#e8e0ff', c: '#a56bff', style: 'spiky', acc: 'none',
+    think: ['Drawing boxes', 'Weighing trade-offs', 'Naming things', 'Planning the layers'],
+    start: ['Sketching the design.', 'Thinking about structure.'],
+    done: ['Plan is ready.', 'Architecture decided.'] },
+  { id: 'database', name: 'Mika', role: 'Database', jp: 'データ', hair: '#ffd34d', eye: '#ff7a2f', out: '#ff9fc8', c: '#ff9f2f', style: 'twin', acc: 'beret',
+    think: ['Normalizing tables', 'Adding an index', 'Writing a migration', 'Checking relations'],
+    start: ['Opening the schema.', 'Looking at the data.'],
+    done: ['Schema is ready.', 'Migration written.'] },
+  { id: 'coder', name: 'Kaito', role: 'Coder', jp: '開発', hair: '#23263a', eye: '#34e0a1', out: '#3a3f5c', c: '#34e0a1', style: 'messy', acc: 'headset',
+    think: ['Writing code', 'Fixing a bug', 'Running it', 'Refactoring a bit'],
+    start: ['Coding mode: on.', 'On it.'],
+    done: ['Change is in.', 'Fixed and checked.'] },
+  { id: 'tester', name: 'Yuki', role: 'Tester', jp: '試験', hair: '#e9f1ff', eye: '#4f7cff', out: '#7cc6ff', c: '#4f7cff', style: 'bob', acc: 'catears',
+    think: ['Running the tests', 'Writing a test', 'Reproducing it', 'Checking the build'],
+    start: ['Running the suite.', 'Time to break things!'],
+    done: ['Tests are green.', 'Results are in.'] },
+  { id: 'reviewer', name: 'Sora', role: 'Code reviewer', jp: '査読', hair: '#ff7a3d', eye: '#2a9d5c', out: '#ffe36e', c: '#ffcf2f', style: 'pony', acc: 'star',
+    think: ['Reading the diff', 'Found an edge case', 'Checking types', 'Double-checking'],
+    start: ['Reviewing the changes.', 'Let me look.'],
+    done: ['Review done.', 'Approved, with notes.'] },
 ];
 
-// What a teammate may be given; no broader than what the built-ins already use.
-export const TEAM_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'WebSearch', 'WebFetch'] as const;
+// What a teammate may be given. Bash runs shell commands in the target folder (guarded);
+// Agent lets a teammate start helper subagents of its own.
+export const TEAM_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'Agent', 'WebSearch', 'WebFetch'] as const;
 export const STYLES = ['long', 'spiky', 'twin', 'messy', 'bob', 'pony'] as const;
 export const ACCS = ['none', 'ribbon', 'glasses', 'beret', 'headset', 'catears', 'star'] as const;
 export const IDLE = ['Coffee time~', 'Stretching…', 'Humming a song', 'Tidying the desk', 'Zzz…', 'Reading manga'];
-export const PRESETS = ['Launch a cozy café website', 'Viral TikTok campaign for sneakers', 'Mobile app for plant lovers', 'Brand kit for an indie game', 'Weekly newsletter for a bakery'];
+export const PRESETS = ['Find and fix the bug in …', 'Review my recent changes', 'Add tests for …', 'Plan the database for …', 'Which hooks, skills and MCP servers does this project need?'];
 
 // Static, internal SVG markup for a chibi character (no user input goes in here).
 export function chara(a: Look & { id: string }): string {

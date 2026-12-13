@@ -5,6 +5,7 @@ import path from 'node:path';
 import { BRIEF_DOCS, type ProjectBrief } from './brief';
 import { publish } from './bus';
 import { describe, type ToolInput } from './events';
+import { directorPrompt, LEAD_EFFORT, leadModel, memberPrompt } from './prompts';
 import { loadTeam } from './team';
 import type { TeamAgent, Target } from './types';
 
@@ -21,11 +22,11 @@ interface Mission {
 type MissionInput = ToolInput & { glob?: unknown; subagent_type?: unknown };
 type Raw = Record<string, unknown>;
 
-const MODEL = process.env.AGENCY_MODEL || 'claude-sonnet-5-5';
 export const BUDGET = Number(process.env.AGENCY_MAX_BUDGET_USD || 3);
 const APP = process.cwd();                                   // this studio app
 const APP_NAME = path.basename(APP);
 const MISSIONS = path.join(APP, 'missions');                 // older missions (still listed)
+const REPORTS = path.join(APP, 'reports');                   // every teammate's report, per mission
 const PROJECTS = path.resolve(process.env.AGENCY_PROJECTS_ROOT || path.dirname(APP)); // readable root
 
 const cut = (s: unknown, n = 180): string => {
@@ -62,7 +63,7 @@ export async function listTargets(): Promise<Target[]> {
   return out;
 }
 
-// ---------- file rules (enforced on every tool call) ----------
+// ---------- file and command rules (enforced on every tool call) ----------
 
 const SECRET = /^(\.env(\..*)?|.*\.(pem|key|p12|pfx)|id_(rsa|ed25519|ecdsa)(\.pub)?|\.npmrc|credentials(\.json)?)$/i;
 const SECRET_GLOB = /\.env|\.(pem|key|p12|pfx)\b|id_(rsa|ed25519|ecdsa)|\.npmrc|credentials/i;
@@ -71,8 +72,37 @@ const READ_TOOLS = new Set(['Read', 'Glob', 'Grep']);
 const WRITE_TOOLS = new Set(['Write', 'Edit', 'NotebookEdit']);
 const FREE = new Set(['Agent', 'Task', 'TodoWrite', 'WebSearch', 'WebFetch']);
 
-function check(m: Mission, name: string, input: MissionInput = {}): string | null {
+// Shell commands a teammate may not run. A blocklist can't make a shell safe; it stops the
+// common ways to cause damage outside the change itself. The SDK already runs commands in the target folder.
+const BLOCKED: [RegExp, string][] = [
+  [/\bgit\s+(push|commit|reset|clean|rebase|merge|checkout|switch|restore|stash|tag|branch\s+-[dDmM]|remote|config|filter-branch|gc|reflog)\b/i, 'Git commands that change history, branches or config are off-limits; the user commits.'],
+  [/\b(npm|pnpm|yarn|bun)\s+(publish|unpublish|deprecate|login|adduser|token|owner)\b|\b(vercel|netlify|firebase|fly|railway|heroku|wrangler|supabase)\b[^\n|;&]*\b(deploy|publish|prod|--prod|db\s+push)\b/i, 'Publishing and deploying are off-limits.'],
+  [/\b(npm|pnpm|yarn|bun|pip|pipx|cargo|go)\b[^\n|;&]*\s(-g|--global|--location[= ]global)\b|\byarn\s+global\b/i, 'Global installs are off-limits: install inside the project only.'],
+  [/\b(sudo|runas|su)\b|\b(shutdown|reboot|mkfs|diskpart|reg\s+(add|delete)|setx)\b|\bformat\s+[a-z]:/i, 'System commands are off-limits.'],
+  [/\b(curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^\n]*\|\s*(sh|bash|zsh|pwsh|powershell|iex|node|python)\b/i, 'Piping a download into a shell is off-limits.'],
+  [/\.env\b|\bid_(rsa|ed25519|ecdsa)\b|\.(pem|p12|pfx)\b|\.npmrc\b|credentials|\b(printenv|env)\s*($|[|;&>])|\bGet-ChildItem\s+env:|\bgci\s+env:|\bset\s*($|[|;&>])/i, 'Secrets and environment dumps are off-limits.'],
+  [/\b(rm|rmdir|del|rd|Remove-Item|ri)\b[^\n|;&]*(\s|^)(\/|~|[a-z]:[\\/]?|\.\.)(\s|$|[\\/*])/i, 'Deleting outside the project folder is off-limits.'],
+];
+// Absolute paths and ".." in a command must stay inside the target folder.
+const ABS_PATH = /(?:^|[\s"'=(])((?:[a-z]:[\\/]|\/(?:c|d|e|home|Users|usr|etc|var|tmp|mnt)\/|~[\\/])[^\s"'|;&<>)]*)/gi;
+
+function checkCommand(m: Mission, cmd: string): string | null {
+  for (const [re, why] of BLOCKED) if (re.test(cmd)) return why;
+  if (/(^|[\s"'\\/=])\.\.([\\/]|$|\s)/.test(cmd)) return 'Commands must stay inside the project folder: no "..".';
+  for (const [, p] of cmd.matchAll(ABS_PATH)) {
+    const abs = path.resolve(p.replace(/^\/([a-z])\//i, '$1:/').replace(/^~/, process.env.USERPROFILE || process.env.HOME || '~'));
+    if (!within(abs, m.dir)) return `Commands can only touch the project folder (${m.dir}).`;
+  }
+  return null;
+}
+
+/** Why a tool call is refused, or null. `sub` is false for the orchestrator's own calls. */
+function check(m: Mission, name: string, input: MissionInput = {}, sub = true): string | null {
   if (FREE.has(name)) return null;
+  if (name === 'Bash') {
+    if (!sub) return 'The orchestrator delegates commands to the coder or tester.';
+    return checkCommand(m, String(input.command ?? ''));
+  }
   const p = input.file_path ?? input.notebook_path ?? input.path;
   const abs = path.resolve(m.dir, p ? String(p) : '.');
   if (SECRET.test(path.basename(abs)) || (name === 'Grep' && SECRET_GLOB.test(String(input.glob || '')))) {
@@ -82,6 +112,7 @@ function check(m: Mission, name: string, input: MissionInput = {}): string | nul
     return within(abs, PROJECTS) ? null : 'You can only read inside the projects folder.';
   }
   if (WRITE_TOOLS.has(name)) {
+    if (!sub) return 'The orchestrator delegates changes to the team.';
     if (!within(abs, m.dir)) return 'You can only change files inside the mission\'s target folder. Other folders are read-only.';
     if (path.relative(m.dir, abs).split(path.sep).some((s) => NO_WRITE_DIRS.has(s))) {
       return 'Generated and config folders (node_modules, .next, .git, .claude) are off-limits.';
@@ -91,27 +122,20 @@ function check(m: Mission, name: string, input: MissionInput = {}): string | nul
   return 'That tool is not available on this team.';
 }
 
-// ---------- prompts ----------
+// ---------- prompts (shared with the Claude Code export: lib/prompts.ts) ----------
 
-// The SDK definition of each teammate (everyone except the director).
+const refs = () => `Other projects and past missions under ${PROJECTS} can be read for reference (past missions are in ${MISSIONS}), but only the current working directory can be changed.`;
+const where = (m: Mission) => (m.existing ? 'existing' : 'new');
+
+// The SDK definition of each teammate (everyone except the orchestrator).
 function subagents(m: Mission, team: TeamAgent[]): Record<string, AgentDefinition> {
-  return Object.fromEntries(team.filter((a) => a.id !== 'aiko').map((a) => {
-    const who = !a.builtin ? `You are ${a.name}, ${a.role}.\n` : '';
-    const renamed = a.renamed ? `\nYour name on this team is ${a.name}.` : '';
-    return [a.id, { description: a.description ?? '', prompt: `${who}${a.prompt}${renamed}\n${rules(m)}`, tools: a.tools, model: a.model || 'inherit' }];
-  }));
+  return Object.fromEntries(team.filter((a) => a.id !== 'aiko').map((a) => [a.id, {
+    description: a.description ?? '',
+    prompt: memberPrompt(where(m), a, (id) => id, refs()),
+    tools: a.tools,
+    model: a.model || 'inherit',
+  }]));
 }
-
-function rules(m: Mission) {
-  const ref = `Other projects and past missions under ${PROJECTS} can be read for reference (past missions are in ${MISSIONS}), but you may only write inside the current working directory.`;
-  return m.existing
-    ? `You are working in an EXISTING project: the current working directory. Read the relevant files before changing anything. Make focused edits that match the existing style; never rewrite or reformat unrelated code. Do not add notes or report files to the project (this overrides any instruction to write .md files): put findings in your reply. ${ref} Nobody can run commands, so re-read your changes to check them. When finished, reply with a short summary of what you changed and in which files.`
-    : `You are working in a new, empty project folder (the current working directory); use relative paths. Write your output to the files your brief names. ${ref} Keep it focused and useful, not filler. When finished, reply with one short sentence saying what you produced and where.`;
-}
-
-// Added to the director's prompt when the user filled in the project docs form (new projects only).
-const DOCS_RULE = `
-Project docs: this project needs ${BRIEF_DOCS.map((d) => d.file).join(', ')}. The mission message gives the user's short gist for some of them. A gist is a starting point, not the finished doc: expand it into a complete, specific Markdown document that keeps every decision the user made and fills in the rest. Write a doc with no gist too, inferring it from the mission and the other gists. The docs must agree with each other (same stack, names, entities and screens), and the build must follow them.`;
 
 // The mission message: the user's mission, plus their gists for the project docs.
 function missionPrompt(m: Mission): string {
@@ -123,86 +147,30 @@ function missionPrompt(m: Mission): string {
   return `Mission: ${m.text}\n\n# Project docs to write\n\n${docs}`;
 }
 
-// Built from whoever is on the team: any built-in teammate may have been deleted.
-function director(m: Mission, members: TeamAgent[]): string {
-  const lead = members.find((a) => a.id === 'aiko');
-  if (!lead) throw new Error('The team has no director.');
-  const by = Object.fromEntries(members.map((a) => [a.id, a]));
-  const has = (id: string) => !!by[id];
-  const custom = members.filter((a) => !a.builtin).map((a) => a.id);
-  const ids = [...['ren', 'yuki', 'mika', 'kaito'].filter(has), ...custom, ...(has('sora') ? ['sora'] : [])];
-  const more = lead.prompt ? `\nAdditional instructions from the user:\n${lead.prompt}` : '';
-  const ref = `Other projects and past missions under ${PROJECTS} can be read for reference but not changed; past missions are in ${MISSIONS}. Use them when the mission refers to earlier work${ids.length ? ', and tell teammates the exact path to read' : ''}.`;
-  const close = `Keep any chat text to one or two short sentences.`;
-  const finish = m.existing
-    ? 'Finish with 2-3 sentences: what changed, in which files, and anything the user should check by hand.'
-    : 'Finish with a 2-3 sentence summary of what was delivered and which file to open first.';
-  const where = m.existing
-    ? `This mission changes an EXISTING project, "${m.label}", which is the current working directory.`
-    : 'This mission starts a new project in the current working directory; use relative paths.';
-  const rules = m.existing
-    ? "Rules: focused edits in the project's existing style; no rewriting or reformatting unrelated code; no notes or report files in the project. Nobody can run commands, so check the work by reading it."
-    : 'All new files go in the current working directory; use relative paths.';
+const director = (m: Mission, team: TeamAgent[]) =>
+  directorPrompt({ where: where(m), team, name: (id) => id, label: m.label, refs: refs(), brief: m.brief });
 
-  const docs = m.brief ? DOCS_RULE : '';
-
-  if (!ids.length) {
-    return `You are ${lead.name}, director of a small creative agency. ${where} Your team is empty right now, so do the work yourself with your tools: read what you need, then write or edit the files.${m.brief ? ' Write the project docs first, then build from them.' : ''}
-${rules}${docs}
-${ref}
-${close} ${finish}${more}`;
-  }
-
-  const list = ids.map((id) => {
-    const a = by[id];
-    if (!a.short) return `${id} (${a.name}, ${a.role}: ${a.description})`;
-    return `${id} (${a.renamed ? `${a.name}, ` : ''}${a.short})`;
-  }).join(', ');
-  const qa = has('sora');
-  const extra = custom.length ? `\nAlso delegate to ${custom.join(', ')} whenever their role fits the mission${qa ? ', always before sora. sora is always the last step' : ''}.` : '';
-  const team = `Team (use these exact subagent_type values): ${list}.${extra}`;
-
-  let flow;
-  if (m.existing) {
-    flow = `Workflow: first have the right teammate look at the project structure and the files involved, then make the change${qa ? '; finish with sora reviewing the changed files' : ''}. Use only the roles the mission needs. Give each teammate a specific brief: what to change, in which files, and what must keep working.`;
-  } else {
-    const steps: string[] = [];
-    if (m.brief) {
-      // Docs first, each by the teammate whose role fits it best; the build then follows them.
-      const builder = has('kaito') ? 'kaito' : ids.find((id) => id !== 'sora') ?? ids[0];
-      const req = has('ren') ? 'ren' : builder, des = has('mika') ? 'mika' : builder;
-      steps.push(req === 'ren' ? 'ren first (research.md and docs/requirements.md)' : `${req} first (docs/requirements.md)`);
-      const work = new Map<string, string[]>();
-      const give = (who: string, file: string) => work.set(who, [...(work.get(who) ?? []), file]);
-      for (const d of BRIEF_DOCS) if (d.key !== 'requirements') give(d.key === 'design' ? des : builder, d.file);
-      if (has('mika')) give('mika', 'assets/');
-      if (has('yuki')) give('yuki', 'copy.md');
-      const mid = [...work].map(([who, files]) => `${who} (${files.join(', ')})`);
-      steps.push(`${mid.join(' and ')}${mid.length > 1 ? ' in parallel' : ''}, reading docs/requirements.md first`);
-      steps.push(`${builder} builds by following the docs, in the order docs/implementation.md sets`);
-      if (qa) steps.push('sora reviews the build against docs/requirements.md (qa-report.md)');
-    } else {
-      if (has('ren')) steps.push('ren first (research.md)');
-      const mid = [has('yuki') && 'yuki (copy.md)', has('mika') && 'mika (design.md, assets/)'].filter((s): s is string => !!s);
-      if (mid.length) steps.push(mid.join(' and ') + (mid.length > 1 ? ' in parallel' : ''));
-      steps.push(has('kaito') ? 'kaito builds from their files' : 'the teammate whose role fits building it best builds the deliverable');
-      if (qa) steps.push('sora reviews (qa-report.md)');
-    }
-    flow = m.brief
-      ? `Default workflow for a new project: ${steps.join('; then ')}. Skip roles the mission doesn't need, but always write all the project docs. Give each teammate a specific brief that names the files to read and write, and pass on, word for word, the user's gist for each doc they write.`
-      : `Default workflow for a new project: ${steps.join('; then ')}. Skip roles the mission doesn't need. Give each teammate a specific brief that names the files to read and write.`;
-  }
-  return `You are ${lead.name}, director of a small creative agency. ${where} You never do the hands-on work yourself: you plan, delegate with the Agent tool, check the result, and report.
-${team}
-${flow}
-${rules}${docs}
-${ref}
-${close} ${finish}${more}`;
+// A teammate's reply: its final text, as the Agent tool returns it.
+function replyText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.map((c) => (c && typeof c === 'object' && (c as Raw).type === 'text' ? String((c as Raw).text ?? '') : '')).join('\n');
 }
+// The "## Report" block if there is one, else the whole reply; without the SDK's agentId/usage trailer.
+// The SDK may wrap and indent a subagent's reply, so match the heading at any indent, then dedent.
+function reportOf(text: string): string {
+  const t = text.replace(/\n*\s*agentId:[\s\S]*$/, '');
+  const at = /^([ \t]*)##\s*Report\b/m.exec(t);
+  if (!at) return t.trim();
+  const pad = at[1];
+  return t.slice(at.index).split('\n').map((l) => (pad && l.startsWith(pad) ? l.slice(pad.length) : l)).join('\n').trim();
+}
+const summaryOf = (report: string) => /^\s*-\s*Summary:\s*(.+)$/im.exec(report)?.[1] ?? report.replace(/^##.*$/m, '');
 
 // ---------- running ----------
 
-const TOOLS = ['Agent', 'Task', 'Read', 'Write', 'Edit', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'TodoWrite'];
+// Every tool any teammate may get. The orchestrator's own Write, Edit and Bash calls are refused by check().
+const TOOLS = ['Agent', 'Task', 'Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'WebSearch', 'WebFetch', 'TodoWrite'];
 const g = globalThis as typeof globalThis & { __agencyMission?: { current: Mission | null } };
 const state = (g.__agencyMission ??= { current: null });
 
@@ -262,19 +230,61 @@ export function stopMission() {
 
 async function run(m: Mission) {
   const owner = new Map<string, string>(); // tool_use_id -> agent id that made the call
-  const delegations = new Set<string>();   // Agent calls made by the director that haven't returned
+  const delegations = new Map<string, string>(); // Agent calls to a teammate that haven't returned -> their task
   const pending = new Map<string, string>(); // Write/Edit tool_use_id -> absolute path
   const changed = new Set<string>();       // files actually written (relative to the target)
-  const members = new Set<string>();       // ids the director may delegate to
+  const members = new Set<string>();       // ids the orchestrator may delegate to
+  const reportDir = path.join(REPORTS, `${new Date().toISOString().slice(0, 10)}-${folderName(path.basename(m.dir)) || 'mission'}-${m.id}`);
+  let reports = 0;
+
+  // Teammates' reports go to reports/<mission>/, outside the target project.
+  const saveReport = async (name: string, text: string) => {
+    try {
+      await fs.mkdir(reportDir, { recursive: true });
+      await fs.writeFile(path.join(reportDir, name), text, 'utf8');
+    } catch (err) { console.error(`Could not save report ${name}: ${(err as Error).message}`); }
+  };
+
+  // Every teammate call runs in the foreground, so its report comes back as the call's result.
+  const foreground = (name: string, input: Raw) =>
+    (name === 'Agent' || name === 'Task') && input.run_in_background !== false ? { ...input, run_in_background: false } : null;
+
+  // One agent per file at a time: the first agent to edit a file holds it until that agent finishes,
+  // so parallel teammates (and the helpers they start) never edit the same file at once.
+  const locks = new Map<string, { agent: string; type: string }>(); // file key -> holder (SDK agent_id)
+  const fileKey = (p: unknown) => {
+    const abs = path.resolve(m.dir, String(p ?? ''));
+    return process.platform === 'win32' ? abs.toLowerCase() : abs;
+  };
+  const lock = (tool: string, input: Raw, agent: string | undefined, type: string | undefined): string | null => {
+    if (!WRITE_TOOLS.has(tool) || !agent) return null;
+    const key = fileKey(input.file_path ?? input.notebook_path);
+    const holder = locks.get(key);
+    if (holder && holder.agent !== agent) {
+      return `${slash(path.relative(m.dir, key))} is being edited by another teammate (${holder.type}) right now. Don't edit it: finish your other files, and list this one under "Next" in your report so the orchestrator can schedule it.`;
+    }
+    locks.set(key, { agent, type: type || 'teammate' });
+    return null;
+  };
+  const unlock = (agent: string) => { for (const [k, h] of locks) if (h.agent === agent) locks.delete(k); };
+
+  const stopHook: HookCallback = async (input) => {
+    if (input.hook_event_name === 'SubagentStop') unlock(input.agent_id);
+    return {};
+  };
 
   const guardHook: HookCallback = async (input) => {
     if (input.hook_event_name !== 'PreToolUse') return {};
-    const why = check(m, input.tool_name, (input.tool_input || {}) as MissionInput);
-    return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {};
+    const toolInput = (input.tool_input || {}) as Raw;
+    const why = check(m, input.tool_name, toolInput as MissionInput, !!input.agent_id || !members.size) // with no team, Aiko does the work
+      ?? lock(input.tool_name, toolInput, input.agent_id, input.agent_type);
+    if (why) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } };
+    const updated = foreground(input.tool_name, toolInput);
+    return updated ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', updatedInput: updated } } : {};
   };
-  const canUseTool: CanUseTool = async (name, input) => {
-    const why = check(m, name, input);
-    return why ? { behavior: 'deny', message: why } : { behavior: 'allow', updatedInput: input };
+  const canUseTool: CanUseTool = async (name, input, opts) => {
+    const why = check(m, name, input, !!opts?.agentID || !members.size);
+    return why ? { behavior: 'deny', message: why } : { behavior: 'allow', updatedInput: foreground(name, input) ?? input };
   };
 
   const onAssistant = (msg: SDKAssistantMessage) => {
@@ -285,11 +295,14 @@ async function run(m: Mission) {
         publish({ type: 'say', agent, text: cut(b.text) });
       } else if (b.type === 'tool_use') {
         const input = (b.input || {}) as MissionInput;
-        if ((b.name === 'Agent' || b.name === 'Task') && !parent) {
-          const sub = typeof input.subagent_type === 'string' && members.has(input.subagent_type) ? input.subagent_type : 'aiko';
+        const sub = typeof input.subagent_type === 'string' && members.has(input.subagent_type) ? input.subagent_type : null;
+        if ((b.name === 'Agent' || b.name === 'Task') && sub) {
+          // A delegation, from the orchestrator or from a teammate starting a helper of its own.
           owner.set(b.id, sub);
-          delegations.add(b.id);
-          publish({ type: 'activity', phase: 'start', agent: sub, long: true, text: cut(input.description || 'New task', 80) });
+          const task = cut(input.description || 'New task', 80);
+          delegations.set(b.id, task);
+          if (parent) publish({ type: 'say', agent, text: `Asking ${sub} for help: ${task}` });
+          publish({ type: 'activity', phase: 'start', agent: sub, long: true, text: task });
         } else {
           owner.set(b.id, agent);
           if (WRITE_TOOLS.has(b.name)) pending.set(b.id, path.resolve(m.dir, String(input.file_path ?? input.notebook_path ?? '')));
@@ -309,9 +322,17 @@ async function run(m: Mission) {
         if (!b.is_error) changed.add(slash(path.relative(m.dir, done)));
         pending.delete(b.tool_use_id);
       }
-      if (delegations.has(b.tool_use_id)) {
+      const task = delegations.get(b.tool_use_id);
+      if (task !== undefined) {
         delegations.delete(b.tool_use_id);
-        publish({ type: 'activity', phase: 'end', agent: owner.get(b.tool_use_id) ?? 'aiko' });
+        const agent = owner.get(b.tool_use_id) ?? 'aiko';
+        const report = reportOf(replyText(b.content));
+        if (report) {
+          const name = `${String(++reports).padStart(2, '0')}-${agent}.md`;
+          void saveReport(name, `# ${agent}: ${task}\n\n${report}\n`);
+          publish({ type: 'say', agent, text: `Report: ${cut(summaryOf(report), 220)}` });
+        }
+        publish({ type: 'activity', phase: 'end', agent });
       }
     }
   };
@@ -323,18 +344,18 @@ async function run(m: Mission) {
     for (const a of team) if (a.id !== 'aiko') members.add(a.id);
     if (teamError) publish({ type: 'say', agent: 'aiko', text: teamError });
     if (m.ac.signal.aborted) throw new Error('Stopped by you.');
-    const leadModel = team.find((a) => a.id === 'aiko')?.model;
     const q = query({
       prompt: missionPrompt(m),
       options: {
         cwd: m.dir,
-        model: leadModel && leadModel !== 'inherit' ? leadModel : MODEL,
+        model: leadModel(team.find((a) => a.id === 'aiko')),
+        effort: LEAD_EFFORT,
         systemPrompt: director(m, team),
         agents: subagents(m, team),
         tools: TOOLS,
         permissionMode: 'default',
         canUseTool,
-        hooks: { PreToolUse: [{ hooks: [guardHook] }] },
+        hooks: { PreToolUse: [{ hooks: [guardHook] }], SubagentStop: [{ hooks: [stopHook] }] },
         settingSources: [],      // isolation: ignore the target project's own hooks/CLAUDE.md
         persistSession: false,
         maxBudgetUsd: BUDGET,
@@ -351,7 +372,7 @@ async function run(m: Mission) {
     error = m.ac.signal.aborted ? 'Stopped by you.' : cut((e as Error)?.message || String(e), 200);
   }
 
-  for (const id of delegations) publish({ type: 'activity', phase: 'end', agent: owner.get(id) ?? 'aiko' });
+  for (const [id] of delegations) publish({ type: 'activity', phase: 'end', agent: owner.get(id) ?? 'aiko' });
 
   const r = result as SDKResultMessage | null; // assigned inside the loop above
   const ok = !error && r?.subtype === 'success';
@@ -360,13 +381,17 @@ async function run(m: Mission) {
       : r?.subtype === 'error_max_turns' ? 'Ran out of turns.'
       : 'Something went wrong while running the mission.';
   }
+  // The orchestrator's final message relays the reports: keep its line breaks.
+  const final = r?.subtype === 'success' && !error ? r.result.trim() : '';
+  if (final || reports) await saveReport('00-summary.md', `# Mission: ${m.text}\n\nIn: ${m.label}\n\n${final || error || ''}\n`);
   publish({
     type: 'done',
     ok,
     existing: m.existing,
-    text: r?.subtype === 'success' && !error ? cut(r.result, 300) : error ?? undefined,
+    text: final ? (final.length > 2000 ? final.slice(0, 1999) + '…' : final) : error ?? undefined,
     files: [...changed].slice(0, 40),
     dir: slash(path.relative(PROJECTS, m.dir)),
+    reports: reports || final ? slash(path.relative(APP, reportDir)) : undefined,
     cost: typeof r?.total_cost_usd === 'number' ? r.total_cost_usd : null,
   });
 }

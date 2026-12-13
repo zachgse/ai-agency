@@ -28,11 +28,13 @@ const vars = (v: Record<`--${string}`, string>) => v as CSSProperties;
 const pick = <T,>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const PLAN: [string, string, number[]][] = [
-  ['ren', 'Research audience & references', []],
-  ['yuki', 'Write the messaging & copy', [0]],
-  ['mika', 'Design key visuals', [0]],
-  ['kaito', 'Build it', [1, 2]],
-  ['sora', 'Test & sign off', [3]],
+  ['finder', 'Map the code involved', []],
+  ['researcher', 'Look up the docs', []],
+  ['architect', 'Plan the change', [0, 1]],
+  ['database', 'Update the schema', [2]],
+  ['coder', 'Build it', [2, 3]],
+  ['tester', 'Run the tests', [4]],
+  ['reviewer', 'Review the changes', [5]],
 ];
 // The demo plan, minus deleted agents. A task that waited on a removed one waits on what that one waited on.
 function demoPlan(ids: Set<string>): Task[] {
@@ -53,7 +55,7 @@ function Dot({ a }: { a?: TeamAgent }) {
 }
 
 const fresh = (): Desk => ({ mode: '', bubble: 'Ready!', pop: 0, p: 0, task: null, until: 0 });
-const QUIPS: Record<string, string> = { aiko: 'is directing', ren: 'is reading the internet', mika: 'is choosing between two nearly identical pinks', kaito: 'says it works on their machine', yuki: 'is on draft four', sora: 'found one more bug' };
+const QUIPS: Record<string, string> = { aiko: 'is delegating', finder: 'knows where everything is', researcher: 'has 40 docs tabs open', architect: 'is drawing one more box', database: 'added another index', coder: 'says it works on their machine', tester: 'found one more bug', reviewer: 'left a nit' };
 
 // Put a roster (built-ins plus the user's edits and additions) on the studio floor.
 function setTeam(e: Engine, list: TeamAgent[], removed?: TeamAgent[]) {
@@ -230,6 +232,7 @@ export default function Agency() {
         const cost = typeof ev.cost === 'number' ? ` · used ≈ $${ev.cost.toFixed(2)} of usage` : '';
         const files = ev.files ?? [], n = files.length, list = n ? `: ${files.slice(0, 8).join(', ')}${n > 8 ? '…' : ''}` : '';
         post('aiko', n ? `${ev.existing ? 'Changed' : 'Created'} ${n} ${n === 1 ? 'file' : 'files'} in ${ev.dir}${list}${cost}` : `No files were ${ev.existing ? 'changed' : 'saved'}${cost}.`);
+        if (ev.reports) post('aiko', `Full reports from each agent: ${ev.reports}/`);
         setTimeout(loadTargets, 300);
         if (m && !ev.ok) { m.s = 'done'; m.failed = true; flash('aiko', '', 1); say('aiko', 'Mission stopped'); return; }
       }

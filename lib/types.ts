@@ -70,7 +70,7 @@ export type StudioEvent =
   | { type: 'activity'; agent: string; phase: Phase; text?: string; long?: boolean; tool?: string }
   | { type: 'say'; agent: string; text?: string }
   | { type: 'step'; agent: string; text?: string }
-  | { type: 'done'; ok?: boolean; existing?: boolean; text?: string; files?: string[]; dir?: string; cost?: number | null };
+  | { type: 'done'; ok?: boolean; existing?: boolean; text?: string; files?: string[]; dir?: string; reports?: string; cost?: number | null };
 
 export type Stamped<E extends StudioEvent = StudioEvent> = E & { at: number };
 
