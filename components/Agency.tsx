@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useReducer, useRef, useState, type CSSProperties } from 'react';
 import { AGENTS, IDLE, PRESETS, chara } from '@/lib/agents';
+import { BRIEF_DOCS, BRIEF_MAX, type ProjectBrief } from '@/lib/brief';
 import type { Stamped, Target, TeamAgent, TeamResponse } from '@/lib/types';
 import AgentModal, { NEW } from './TeamEditor';
 
@@ -84,6 +85,8 @@ export default function Agency() {
   const [stamp, setStamp] = useState<{ k: number; text: string } | null>(null);
   const [text, setText] = useState('');
   const [folder, setFolder] = useState('');
+  const [brief, setBrief] = useState<ProjectBrief>({}); // gists for the new project's docs
+  const briefCount = BRIEF_DOCS.filter((d) => brief[d.key]?.trim()).length;
   const [fold, setFold] = useState<Fold>({ mission: false, tasks: false });
   const [editing, setEditing] = useState<string | null>(null); // agent id, NEW, or null
   const onTeam = (list: TeamAgent[], removed?: TeamAgent[]) => { const e = E.current; setTeam(e, list, removed); e.teamReady = true; force(); };
@@ -182,12 +185,12 @@ export default function Agency() {
   };
 
   // ---- real missions (Claude Agent SDK on the server) ----
-  const startReal = async (t: string, where: string, name: string) => {
+  const startReal = async (t: string, where: string, name: string, docs: ProjectBrief | null) => {
     try {
-      const r = await fetch('/api/mission', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: t, target: where, name }) });
+      const r = await fetch('/api/mission', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: t, target: where, name, brief: docs ?? undefined }) });
       const j = await r.json().catch(() => ({}));
       // A new project shows up in the list right away; select it so the next task continues there.
-      if (r.ok && where === 'new' && j.folder) { setFolder(''); setTarget(j.folder); loadTargets(); }
+      if (r.ok && where === 'new' && j.folder) { setFolder(''); setBrief({}); setTarget(j.folder); loadTargets(); }
       if (!r.ok) { post('aiko', r.status === 409 ? "We're still on the current mission! Stop it first or wait." : `Couldn't start: ${j.error || r.status}`); force(); }
     } catch { post('aiko', "Couldn't reach the server."); force(); }
   };
@@ -339,7 +342,7 @@ export default function Agency() {
         <aside className="side">
           <details className="panel fold" open={!fold.mission} onToggle={(ev) => toggleFold('mission', ev.currentTarget.open)}>
             <summary className="ph"><h2>New mission</h2>{e.running && <small>Team at work</small>}</summary>
-            <form onSubmit={(ev) => { ev.preventDefault(); const v = text.trim(); if (v && !e.running) { startReal(v, target, folder.trim()); setText(''); } }}>
+            <form onSubmit={(ev) => { ev.preventDefault(); const v = text.trim(); if (v && !e.running) { startReal(v, target, folder.trim(), target === 'new' && briefCount ? brief : null); setText(''); } }}>
               <label className="where">
                 <span>Work in</span>
                 <select value={target} onChange={(ev) => setTarget(ev.target.value)} disabled={!!e.running}>
@@ -354,6 +357,18 @@ export default function Agency() {
                   <span>Folder</span>
                   <input value={folder} onChange={(ev) => setFolder(ev.target.value)} maxLength={50} placeholder="my-new-app (optional)" autoComplete="off" disabled={!!e.running} />
                 </label>
+              )}
+              {target === 'new' && (
+                <details className="brief">
+                  <summary>Project docs <small>{briefCount ? `${briefCount} of ${BRIEF_DOCS.length} gists filled in` : 'optional'}</small></summary>
+                  <p className="hint">Jot a rough gist for any of these and the team writes the full doc in docs/, then builds from them. Leave a box empty and they work it out from the mission.</p>
+                  {BRIEF_DOCS.map((d) => (
+                    <label key={d.key} className="fld">
+                      <span>{d.label} <small>{d.file}</small></span>
+                      <textarea rows={2} value={brief[d.key] ?? ''} onChange={(ev) => setBrief((b) => ({ ...b, [d.key]: ev.target.value }))} maxLength={BRIEF_MAX} placeholder={d.hint} disabled={!!e.running} />
+                    </label>
+                  ))}
+                </details>
               )}
               <div className="row">
                 <input value={text} onChange={(ev) => setText(ev.target.value)} maxLength={500} placeholder={target === 'new' ? 'What should the team make?' : 'What should the team change?'} autoComplete="off" aria-label="Mission" />

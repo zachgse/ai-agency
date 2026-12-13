@@ -2,6 +2,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { AgentDefinition, CanUseTool, HookCallback, SDKAssistantMessage, SDKResultMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { BRIEF_DOCS, type ProjectBrief } from './brief';
 import { publish } from './bus';
 import { describe, type ToolInput } from './events';
 import { loadTeam } from './team';
@@ -14,13 +15,14 @@ interface Mission {
   dir: string;      // absolute path of the folder the team works in
   label: string;
   existing: boolean;
+  brief: ProjectBrief | null; // new projects only: the user's gists for the docs in docs/
   ac: AbortController;
 }
 type MissionInput = ToolInput & { glob?: unknown; subagent_type?: unknown };
 type Raw = Record<string, unknown>;
 
 const MODEL = process.env.AGENCY_MODEL || 'claude-sonnet-5-5';
-export const BUDGET = Number(process.env.AGENCY_MAX_BUDGET_USD || 1);
+export const BUDGET = Number(process.env.AGENCY_MAX_BUDGET_USD || 3);
 const APP = process.cwd();                                   // this studio app
 const APP_NAME = path.basename(APP);
 const MISSIONS = path.join(APP, 'missions');                 // older missions (still listed)
@@ -107,6 +109,20 @@ function rules(m: Mission) {
     : `You are working in a new, empty project folder (the current working directory); use relative paths. Write your output to the files your brief names. ${ref} Keep it focused and useful, not filler. When finished, reply with one short sentence saying what you produced and where.`;
 }
 
+// Added to the director's prompt when the user filled in the project docs form (new projects only).
+const DOCS_RULE = `
+Project docs: this project needs ${BRIEF_DOCS.map((d) => d.file).join(', ')}. The mission message gives the user's short gist for some of them. A gist is a starting point, not the finished doc: expand it into a complete, specific Markdown document that keeps every decision the user made and fills in the rest. Write a doc with no gist too, inferring it from the mission and the other gists. The docs must agree with each other (same stack, names, entities and screens), and the build must follow them.`;
+
+// The mission message: the user's mission, plus their gists for the project docs.
+function missionPrompt(m: Mission): string {
+  if (!m.brief) return `Mission: ${m.text}`;
+  const docs = BRIEF_DOCS.map((d) => {
+    const gist = m.brief?.[d.key];
+    return `## ${d.file} (${d.about})\n${gist ? `User's gist:\n${gist}` : 'No gist: infer it from the mission and the other gists.'}`;
+  }).join('\n\n');
+  return `Mission: ${m.text}\n\n# Project docs to write\n\n${docs}`;
+}
+
 // Built from whoever is on the team: any built-in teammate may have been deleted.
 function director(m: Mission, members: TeamAgent[]): string {
   const lead = members.find((a) => a.id === 'aiko');
@@ -128,9 +144,11 @@ function director(m: Mission, members: TeamAgent[]): string {
     ? "Rules: focused edits in the project's existing style; no rewriting or reformatting unrelated code; no notes or report files in the project. Nobody can run commands, so check the work by reading it."
     : 'All new files go in the current working directory; use relative paths.';
 
+  const docs = m.brief ? DOCS_RULE : '';
+
   if (!ids.length) {
-    return `You are ${lead.name}, director of a small creative agency. ${where} Your team is empty right now, so do the work yourself with your tools: read what you need, then write or edit the files.
-${rules}
+    return `You are ${lead.name}, director of a small creative agency. ${where} Your team is empty right now, so do the work yourself with your tools: read what you need, then write or edit the files.${m.brief ? ' Write the project docs first, then build from them.' : ''}
+${rules}${docs}
 ${ref}
 ${close} ${finish}${more}`;
   }
@@ -149,17 +167,35 @@ ${close} ${finish}${more}`;
     flow = `Workflow: first have the right teammate look at the project structure and the files involved, then make the change${qa ? '; finish with sora reviewing the changed files' : ''}. Use only the roles the mission needs. Give each teammate a specific brief: what to change, in which files, and what must keep working.`;
   } else {
     const steps: string[] = [];
-    if (has('ren')) steps.push('ren first (research.md)');
-    const mid = [has('yuki') && 'yuki (copy.md)', has('mika') && 'mika (design.md, assets/)'].filter((s): s is string => !!s);
-    if (mid.length) steps.push(mid.join(' and ') + (mid.length > 1 ? ' in parallel' : ''));
-    steps.push(has('kaito') ? 'kaito builds from their files' : 'the teammate whose role fits building it best builds the deliverable');
-    if (qa) steps.push('sora reviews (qa-report.md)');
-    flow = `Default workflow for a new project: ${steps.join('; then ')}. Skip roles the mission doesn't need. Give each teammate a specific brief that names the files to read and write.`;
+    if (m.brief) {
+      // Docs first, each by the teammate whose role fits it best; the build then follows them.
+      const builder = has('kaito') ? 'kaito' : ids.find((id) => id !== 'sora') ?? ids[0];
+      const req = has('ren') ? 'ren' : builder, des = has('mika') ? 'mika' : builder;
+      steps.push(req === 'ren' ? 'ren first (research.md and docs/requirements.md)' : `${req} first (docs/requirements.md)`);
+      const work = new Map<string, string[]>();
+      const give = (who: string, file: string) => work.set(who, [...(work.get(who) ?? []), file]);
+      for (const d of BRIEF_DOCS) if (d.key !== 'requirements') give(d.key === 'design' ? des : builder, d.file);
+      if (has('mika')) give('mika', 'assets/');
+      if (has('yuki')) give('yuki', 'copy.md');
+      const mid = [...work].map(([who, files]) => `${who} (${files.join(', ')})`);
+      steps.push(`${mid.join(' and ')}${mid.length > 1 ? ' in parallel' : ''}, reading docs/requirements.md first`);
+      steps.push(`${builder} builds by following the docs, in the order docs/implementation.md sets`);
+      if (qa) steps.push('sora reviews the build against docs/requirements.md (qa-report.md)');
+    } else {
+      if (has('ren')) steps.push('ren first (research.md)');
+      const mid = [has('yuki') && 'yuki (copy.md)', has('mika') && 'mika (design.md, assets/)'].filter((s): s is string => !!s);
+      if (mid.length) steps.push(mid.join(' and ') + (mid.length > 1 ? ' in parallel' : ''));
+      steps.push(has('kaito') ? 'kaito builds from their files' : 'the teammate whose role fits building it best builds the deliverable');
+      if (qa) steps.push('sora reviews (qa-report.md)');
+    }
+    flow = m.brief
+      ? `Default workflow for a new project: ${steps.join('; then ')}. Skip roles the mission doesn't need, but always write all the project docs. Give each teammate a specific brief that names the files to read and write, and pass on, word for word, the user's gist for each doc they write.`
+      : `Default workflow for a new project: ${steps.join('; then ')}. Skip roles the mission doesn't need. Give each teammate a specific brief that names the files to read and write.`;
   }
   return `You are ${lead.name}, director of a small creative agency. ${where} You never do the hands-on work yourself: you plan, delegate with the Agent tool, check the result, and report.
 ${team}
 ${flow}
-${rules}
+${rules}${docs}
 ${ref}
 ${close} ${finish}${more}`;
 }
@@ -195,7 +231,7 @@ async function newProjectDir(name: string, text: string): Promise<{ dir: string;
 }
 
 export type StartResult = { busy: true } | { error: string } | { id: string; where: string; folder: string };
-export async function startMission(text: string, target = 'new', name = ''): Promise<StartResult> {
+export async function startMission(text: string, target = 'new', name = '', brief: ProjectBrief | null = null): Promise<StartResult> {
   if (state.current) return { busy: true };
   const id = Date.now().toString(36);
   let dir: string, label: string, folder: string | undefined, existing = false;
@@ -204,13 +240,14 @@ export async function startMission(text: string, target = 'new', name = ''): Pro
     catch (err) { return { error: `Could not create the project folder: ${(err as Error).message}` }; }
     label = `${folder} (new)`;
   } else {
+    brief = null; // the project docs form is for new projects only
     const t = (await listTargets()).find((x) => x.id === target && x.id !== 'new');
     if (!t) return { error: 'Unknown target folder.' };
     dir = path.join(PROJECTS, t.id);
     label = t.label;
     existing = true;
   }
-  const m: Mission = { id, text, dir, label, existing, ac: new AbortController() };
+  const m: Mission = { id, text, dir, label, existing, brief, ac: new AbortController() };
   state.current = m;
   publish({ type: 'mission', id, text, where: label, source: 'claude' });
   run(m).finally(() => { if (state.current === m) state.current = null; });
@@ -288,7 +325,7 @@ async function run(m: Mission) {
     if (m.ac.signal.aborted) throw new Error('Stopped by you.');
     const leadModel = team.find((a) => a.id === 'aiko')?.model;
     const q = query({
-      prompt: `Mission: ${m.text}`,
+      prompt: missionPrompt(m),
       options: {
         cwd: m.dir,
         model: leadModel && leadModel !== 'inherit' ? leadModel : MODEL,
@@ -301,7 +338,7 @@ async function run(m: Mission) {
         settingSources: [],      // isolation: ignore the target project's own hooks/CLAUDE.md
         persistSession: false,
         maxBudgetUsd: BUDGET,
-        maxTurns: 80,
+        maxTurns: m.brief ? 120 : 80, // writing the docs adds a round of work
         abortController: m.ac,
       },
     });

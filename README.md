@@ -18,6 +18,7 @@ Pick where the team works, type a mission and press Launch. The server runs it w
 **Work in** chooses the target folder:
 
 - **New project**: a fresh folder in your Projects folder, next to this app. Type a name in **Folder**, or leave it empty to name it from the mission (`-2`, `-3`… is added if the name is taken). Once the mission starts, the new folder is selected under "Edit an existing project", so your next task continues there. Older missions in `missions/` are still listed under "Continue a past mission". The full workflow runs: Ren researches (`research.md`), Yuki writes copy (`copy.md`), Mika designs (`design.md`, `assets/`), Kaito builds, Sora reviews (`qa-report.md`).
+  - **Project docs** (optional): jot a rough gist for Requirements, System, Architecture, Database, Design or Implementation. If you fill in at least one, the team writes all six as full documents in `docs/` (`docs/requirements.md`, `docs/system.md`, `docs/architecture.md`, `docs/database.md`, `docs/design.md`, `docs/implementation.md`) before building. Empty boxes are worked out from the mission and the other gists. Ren writes the requirements, Mika the design doc, Kaito the rest; Kaito then builds by following them and Sora checks the build against the requirements. Over the API, send `brief: { requirements, system, architecture, database, design, implementation }` with `POST /api/mission` (each optional, up to 2000 characters). Writing the docs uses more of the per-mission usage cap.
 - **An existing project** (any folder next to this app in the projects folder, including this app): the team reads the code first and makes focused edits in place, without adding notes files.
 - **A past mission**: continue or fix something an earlier mission built.
 
@@ -62,7 +63,7 @@ It uses Claude Code's sign-in on this machine (or `ANTHROPIC_API_KEY` if set) an
 
 | Variable | Default | |
 |---|---|---|
-| `AGENCY_MAX_BUDGET_USD` | `1` | Usage cap per mission, in estimated API dollars. On a Claude plan (Pro, Max) nothing is billed: it limits how much of your plan's usage one mission can take |
+| `AGENCY_MAX_BUDGET_USD` | `3` | Usage cap per mission, in estimated API dollars. On a Claude plan (Pro, Max) nothing is billed: it limits how much of your plan's usage one mission can take |
 | `AGENCY_MODEL` | `claude-sonnet-5-5` | Model for the director and its team |
 
 `POST /api/mission` with `{"text": "..."}` starts a mission, `{"action": "stop"}` stops it, and `GET /api/mission` reports the running one.
