@@ -2,7 +2,8 @@
 import { useEffect, useReducer, useRef, useState, type CSSProperties } from 'react';
 import { AGENTS, IDLE, PRESETS, chara } from '@/lib/agents';
 import { BRIEF_DOCS, BRIEF_MAX, type ProjectBrief } from '@/lib/brief';
-import type { Stamped, Target, TeamAgent, TeamResponse, UsageInfo, UsageWindow } from '@/lib/types';
+import type { AskQuestion, Stamped, Target, TeamAgent, TeamResponse, UsageInfo, UsageWindow } from '@/lib/types';
+import QuestionModal from './QuestionModal';
 import AgentModal, { NEW } from './TeamEditor';
 
 // ---- the studio's mutable state (kept in a ref, re-rendered with force()) ----
@@ -21,7 +22,7 @@ interface Engine {
 }
 type Fold = { mission: boolean; tasks: boolean };
 type Deco = { petals: { left: number; dur: number; delay: number; op: number }[]; clouds: { w: number; top: number; d: number; delay: number }[] };
-type MissionInfo = { running?: { id: string } | null; budget?: number; targets?: Target[]; error?: string };
+type MissionInfo = { running?: { id: string } | null; budget?: number; targets?: Target[]; asks?: { id: string; questions: AskQuestion[] }[]; error?: string };
 /** CSS custom properties like --c. */
 const vars = (v: Record<`--${string}`, string>) => v as CSSProperties;
 
@@ -117,6 +118,7 @@ export default function Agency() {
   const briefCount = BRIEF_DOCS.filter((d) => brief[d.key]?.trim()).length;
   const [fold, setFold] = useState<Fold>({ mission: false, tasks: false });
   const [editing, setEditing] = useState<string | null>(null); // agent id, NEW, or null
+  const [asking, setAsking] = useState<{ id: string; questions: AskQuestion[] } | null>(null); // the orchestrator's open question
   const onTeam = (list: TeamAgent[], removed?: TeamAgent[]) => { const e = E.current; setTeam(e, list, removed); e.teamReady = true; force(); };
   const loadTeam = () => fetch('/api/agents').then((r) => r.json()).then((j: Partial<TeamResponse>) => {
     E.current.teamError = j.error;
@@ -145,6 +147,10 @@ export default function Agency() {
     const e = E.current;
     e.budget = j.budget;
     e.running = j.running ? j.running.id : e.running;
+    if (Array.isArray(j.asks)) { // an open question survives a reload or reconnect; one answered meanwhile goes away
+      const open = j.asks;
+      setAsking((cur) => (cur && open.some((a) => a.id === cur.id) ? cur : open[0] ?? null));
+    }
     if (Array.isArray(list)) {
       setTargets(list);
       let saved: string | null = null;
@@ -224,6 +230,15 @@ export default function Agency() {
       if (!r.ok) { post('aiko', r.status === 409 ? "We're still on the current mission! Stop it first or wait." : `Couldn't start: ${j.error || r.status}`); force(); }
     } catch { post('aiko', "Couldn't reach the server."); force(); }
   };
+  // Send the user's answer (or dismissal) to the orchestrator. Resolves true when the question is settled
+  // (answered, or already gone: 404), false when it is still open (bad answer, network error): the modal stays.
+  const reply = (body: { action: 'answer' | 'dismiss'; id: string; answers?: Record<string, string> }): Promise<boolean> =>
+    fetch('/api/mission', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      .then((r) => {
+        if (!r.ok && r.status !== 404) return false;
+        setAsking((a) => (a?.id === body.id ? null : a));
+        return true;
+      }).catch(() => false);
   const stopReal = () => fetch('/api/mission', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'stop' }) }).catch(() => {});
 
   // ---- live events from /api/stream ----
@@ -237,6 +252,8 @@ export default function Agency() {
     const e = E.current;
     if (ev.type === 'team') return loadTeam();
     if (ev.type === 'usage') return setUsage(ev.usage);
+    if (ev.type === 'ask') { post('aiko', 'I have a question for you.'); return setAsking({ id: ev.id, questions: ev.questions }); }
+    if (ev.type === 'ask-done') return setAsking((a) => (a?.id === ev.id ? null : a));
     e.seenLive = true;
     if (ev.type === 'mission') {
       const real = ev.source === 'claude';
@@ -297,7 +314,7 @@ export default function Agency() {
   // SSE connection
   useEffect(() => {
     const es = new EventSource('/api/stream');
-    es.onopen = () => setLink('on');
+    es.onopen = () => { setLink('on'); loadTargets(); }; // also restores a question that is still open
     es.onerror = () => setLink('off');
     es.onmessage = (msg) => {
       let ev; try { ev = JSON.parse(msg.data); } catch { return; }
@@ -497,6 +514,7 @@ export default function Agency() {
           </div>
         </section>
       </main>
+      {asking && <QuestionModal key={asking.id} questions={asking.questions} onAnswer={(answers) => reply({ action: 'answer', id: asking.id, answers })} onDismiss={() => reply({ action: 'dismiss', id: asking.id })} />}
       {editing && <AgentModal key={editing} target={editing} team={e.team} removed={e.removed} ready={!!e.teamReady} error={e.teamError} onSaved={onTeam} onClose={() => setEditing(null)} />}
       <footer><div>{e.team.map((a) => `${a.name} ${QUIPS[a.id] || 'just joined the team'}`).join(' · ')}</div></footer>
     </>

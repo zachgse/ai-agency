@@ -19,7 +19,7 @@ app/
   layout.tsx, globals.css  shell and styles
   api/
     agents/route.ts        GET team; POST create/update/delete/reset a teammate (lib/team.ts)
-    mission/route.ts       GET targets/running/budget; POST start a mission or { action: "stop" }
+    mission/route.ts       GET targets/running/budget; POST start a mission, { action: "stop" }, or answer/dismiss the orchestrator's question
     stream/route.ts        GET Server-Sent Events feed of the event bus (15 s ping)
     events/route.ts        POST events or Claude Code hook payloads into the bus
     skills/route.ts        GET/POST Claude Code skills in ~/.claude/skills
@@ -28,6 +28,7 @@ app/
 components/
   Agency.tsx               main client UI: stage, characters, chat, mission form, SSE client
   TeamEditor.tsx           add/edit/delete/reset teammates
+  QuestionModal.tsx        modal for the orchestrator's AskUserQuestion follow-ups
   SkillPicker.tsx          pick, install and draft skills per teammate
 lib/                       server-only unless noted (types.ts, agents.ts are shared with the client)
   prompts.ts               ROLE defaults (prompt/tools/model per built-in), REPORT format, memberRules/memberPrompt, directorPrompt (Aiko), LEAD_MODEL/LEAD_EFFORT
@@ -76,6 +77,8 @@ Every tool call goes through `check()` in `lib/mission.ts`, from both `canUseToo
 
 `onAssistant`/`onUser` in `run()` turn SDK messages into events (`mission`, `say`, `step`, `activity`, `done`) with `publish()` (`lib/bus.ts`). `/api/stream` subscribes and writes each as an SSE `data:` line; `Agency.tsx` reads that stream. Teammate reports are saved to `reports/<date>-<folder>-<id>/NN-<agent>.md`, plus `00-summary.md`. `done` carries changed files, cost and the reports path.
 
+Follow-up questions: only the orchestrator may use the SDK's `AskUserQuestion` tool. `canUseTool` in `lib/mission.ts` stores a pending resolver (on `globalThis`), publishes `ask` `{ id, questions }`, and waits. `Agency.tsx` shows `QuestionModal`; the user's choice (or typed "Other") is POSTed to `/api/mission` as `{ action: "answer", id, answers }` (question text -> label, multi-select comma-joined) or `{ action: "dismiss", id }`. The tool then resolves with `updatedInput.answers` (allow), or a deny telling it to use its best judgment. Stop, abort or mission end resolves pending questions as dismissed; `ask-done` `{ id }` closes the modal. A page reload mid-question does not bring the modal back.
+
 ### Hook path (Claude Code in any project)
 
 `.claude/settings.json` runs `hooks/agency-hook.mjs` on hook events. It POSTs a trimmed payload (no file contents) to `AGENCY_URL` (default `http://localhost:3000/api/events`), with `x-agency-token` if `AGENCY_TOKEN` is set. `/api/events` calls `guard()`, `normalize()` (which uses `fromHook()` for hook payloads), then `publish()`, so a Claude Code session shows up on the same stage.
@@ -109,7 +112,7 @@ Every tool call goes through `check()` in `lib/mission.ts`, from both `canUseToo
 - `data/skill-plugin/`: per-mission local plugin (`agency-skills`) with the skills teammates preload.
 - `reports/`: teammate reports per mission. `missions/`: older mission folders.
 - `~/.claude/agents/`: generated team export. `~/.claude/skills/`: user skills (studio-installed ones are marked).
-- In memory (on `globalThis`, survives dev hot reload): the current mission, the event bus listeners, usage cache, skill-draft lock. A server restart loses a running mission.
+- In memory (on `globalThis`, survives dev hot reload): the current mission, the event bus listeners, usage cache, skill-draft lock. A server restart loses a running mission. Open AskUserQuestion prompts are kept there too: `GET /api/mission` returns them as `asks`, and the page restores the modal on load and on every SSE (re)connect; an unanswered one is denied after 15 minutes.
 - All of `data/`, `missions/`, `reports/` are gitignored.
 
 ## Environment variables

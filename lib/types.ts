@@ -87,6 +87,14 @@ export interface UsageInfo {
   error?: string;
 }
 
+/** One question the orchestrator asks the user (the SDK's AskUserQuestion tool). */
+export interface AskQuestion {
+  question: string;
+  header: string;
+  options: { label: string; description: string }[];
+  multiSelect: boolean;
+}
+
 /** Events on the studio's live feed (/api/stream). */
 export type StudioEvent =
   | { type: 'hello' }
@@ -96,6 +104,8 @@ export type StudioEvent =
   | { type: 'say'; agent: string; text?: string }
   | { type: 'step'; agent: string; text?: string }
   | { type: 'usage'; usage: UsageInfo }
+  | { type: 'ask'; id: string; questions: AskQuestion[] }
+  | { type: 'ask-done'; id: string }
   | { type: 'done'; ok?: boolean; existing?: boolean; text?: string; files?: string[]; dir?: string; reports?: string; cost?: number | null };
 
 export type Stamped<E extends StudioEvent = StudioEvent> = E & { at: number };

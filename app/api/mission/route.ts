@@ -1,13 +1,13 @@
 import { cleanBrief } from '@/lib/brief';
 import { guard } from '@/lib/guard';
-import { BUDGET, currentMission, listTargets, startMission, stopMission } from '@/lib/mission';
+import { BUDGET, answerQuestion, currentMission, dismissQuestion, listTargets, pendingQuestions, startMission, stopMission } from '@/lib/mission';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-// GET  /api/mission   -> { running, budget, targets }
+// GET  /api/mission   -> { running, budget, targets, asks: [{ id, questions }] }  (asks: the open questions, for a reloaded page)
 export async function GET() {
-  return Response.json({ running: currentMission(), budget: BUDGET, targets: await listTargets() });
+  return Response.json({ running: currentMission(), budget: BUDGET, targets: await listTargets(), asks: pendingQuestions() });
 }
 
 // POST /api/mission   { text, target?, name?, brief? }   -> start a real Claude mission
@@ -15,11 +15,23 @@ export async function GET() {
 //                     brief (new projects only): { requirements?, system?, architecture?, database?, design?, implementation? }:
 //                     a short gist per doc, which the team expands into docs/<key>.md
 // POST /api/mission   { action: "stop" }  -> stop the running mission
+// POST /api/mission   { action: "answer", id, answers: { [question]: answer } } -> answer the orchestrator's question (404 if none is pending)
+// POST /api/mission   { action: "dismiss", id }  -> close it without answering
 export async function POST(req: Request) {
   const bad = guard(req);
   if (bad) return bad;
   const body = await req.json().catch(() => null);
   if (body?.action === 'stop') return Response.json({ ok: stopMission() });
+  if (body?.action === 'answer' || body?.action === 'dismiss') {
+    const id = typeof body.id === 'string' ? body.id : '';
+    if (body.action === 'dismiss') {
+      return dismissQuestion(id) ? Response.json({ ok: true }) : Response.json({ ok: false, error: 'No such question.' }, { status: 404 });
+    }
+    const r = answerQuestion(id, body.answers);
+    if (r === 'missing') return Response.json({ ok: false, error: 'No such question.' }, { status: 404 });
+    if (r === 'invalid') return Response.json({ ok: false, error: 'Answer every question.' }, { status: 400 });
+    return Response.json({ ok: true });
+  }
 
   const text = String(body?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
   if (!text) return Response.json({ ok: false, error: 'text is required' }, { status: 400 });

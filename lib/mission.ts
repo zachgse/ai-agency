@@ -1,5 +1,5 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
-import type { AgentDefinition, CanUseTool, HookCallback, SDKAssistantMessage, SDKResultMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { AgentDefinition, CanUseTool, HookCallback, PermissionResult, SDKAssistantMessage, SDKResultMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { SKILL_PLUGIN } from './agents';
@@ -9,7 +9,7 @@ import { describe, type ToolInput } from './events';
 import { directorPrompt, LEAD_EFFORT, leadModel, memberPrompt } from './prompts';
 import { prepareSkillPlugin } from './skills';
 import { loadTeam } from './team';
-import type { TeamAgent, Target } from './types';
+import type { AskQuestion, TeamAgent, Target } from './types';
 import { noteRateLimit } from './usage';
 
 /** A running mission. */
@@ -178,9 +178,67 @@ const summaryOf = (report: string) => /^\s*-\s*Summary:\s*(.+)$/im.exec(report)?
 // ---------- running ----------
 
 // Every tool any teammate may get. The orchestrator's own Write, Edit and Bash calls are refused by check().
-const TOOLS = ['Agent', 'Task', 'Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'WebSearch', 'WebFetch', 'TodoWrite'];
-const g = globalThis as typeof globalThis & { __agencyMission?: { current: Mission | null } };
+const TOOLS = ['Agent', 'Task', 'Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'WebSearch', 'WebFetch', 'TodoWrite', 'AskUserQuestion'];
+// Questions the orchestrator has asked and the user hasn't answered yet; `done(null)` means dismissed.
+const ASK_TIMEOUT = 15 * 60 * 1000; // an unanswered question is resolved as a deny after this long
+interface Ask { mission: string; questions: AskQuestion[]; done: (answers: Record<string, string> | null) => void }
+const g = globalThis as typeof globalThis & { __agencyMission?: { current: Mission | null; asks?: Map<string, Ask> } };
 const state = (g.__agencyMission ??= { current: null });
+const asks = (state.asks ??= new Map<string, Ask>());
+
+// Close every open question of a mission (it ended or was stopped).
+function closeAsks(missionId: string) {
+  for (const a of [...asks.values()]) if (a.mission === missionId) a.done(null);
+}
+
+/** The user's answer to a pending question: 'ok', 'missing' (no such question) or 'invalid' (wrong shape). */
+export function answerQuestion(id: string, answers: unknown): 'ok' | 'missing' | 'invalid' {
+  const a = asks.get(id);
+  if (!a) return 'missing';
+  if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return 'invalid';
+  const given = answers as Raw, clean: Record<string, string> = {};
+  for (const q of a.questions) {
+    const v = given[q.question];
+    if (typeof v !== 'string' || !v.trim()) return 'invalid';
+    clean[q.question] = v.trim().slice(0, 1000);
+  }
+  a.done(clean);
+  return 'ok';
+}
+
+/** The user closed a pending question without answering. */
+export function dismissQuestion(id: string): boolean {
+  const a = asks.get(id);
+  if (!a) return false;
+  a.done(null);
+  return true;
+}
+
+// Is this AskUserQuestion input shaped as the SDK says? Returns the questions, or null.
+function askQuestions(input: Raw): AskQuestion[] | null {
+  if (!Array.isArray(input.questions) || !input.questions.length) return null;
+  const out: AskQuestion[] = [];
+  if (input.questions.length > 4) return null;
+  const seen = new Set<string>();
+  for (const q of input.questions as Raw[]) {
+    if (!q || typeof q.question !== 'string' || !q.question.trim() || !Array.isArray(q.options)) return null;
+    if (q.options.length < 2 || q.options.length > 4 || seen.has(q.question)) return null;
+    seen.add(q.question);
+    out.push({
+      question: q.question,
+      header: typeof q.header === 'string' ? q.header : '',
+      multiSelect: q.multiSelect === true,
+      options: (q.options as Raw[]).map((o) => ({ label: String(o?.label ?? ''), description: String(o?.description ?? '') })),
+    });
+  }
+  return out;
+}
+
+/** The open questions of the running mission, so a reloaded page can show them again. */
+export function pendingQuestions(): { id: string; questions: AskQuestion[] }[] {
+  const c = state.current;
+  return [...asks].filter(([, a]) => c && a.mission === c.id).map(([id, a]) => ({ id, questions: a.questions }));
+}
 
 export function currentMission() {
   const c = state.current;
@@ -284,13 +342,43 @@ async function run(m: Mission) {
   const guardHook: HookCallback = async (input) => {
     if (input.hook_event_name !== 'PreToolUse') return {};
     const toolInput = (input.tool_input || {}) as Raw;
+    if (input.tool_name === 'AskUserQuestion') {
+      return input.agent_id ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Only the orchestrator can ask the user questions. Put open questions under "Next" in your report.' } } : {};
+    }
     const why = check(m, input.tool_name, toolInput as MissionInput, !!input.agent_id || !members.size) // with no team, Aiko does the work
       ?? lock(input.tool_name, toolInput, input.agent_id, input.agent_type);
     if (why) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } };
     const updated = foreground(input.tool_name, toolInput);
     return updated ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', updatedInput: updated } } : {};
   };
+  // Show the questions in the studio and wait for the user's answers.
+  const ask = (input: Raw, signal?: AbortSignal): Promise<PermissionResult> => {
+    const questions = askQuestions(input);
+    if (!questions) return Promise.resolve({ behavior: 'deny', message: 'The questions were malformed: give 1-4 questions, each with a question and 2-4 options.' });
+    const id = Math.random().toString(36).slice(2, 10);
+    return new Promise((resolve) => {
+      let timedOut = false;
+      const finish = (answers: Record<string, string> | null) => {
+        if (!asks.delete(id)) return;
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        publish({ type: 'ask-done', id });
+        resolve(answers
+          ? { behavior: 'allow', updatedInput: { ...input, answers } }
+          : { behavior: 'deny', message: timedOut ? 'The user did not answer in time; proceed with your best judgment.' : 'The user declined to answer; proceed with your best judgment.' });
+      };
+      const timer = setTimeout(() => { timedOut = true; finish(null); }, ASK_TIMEOUT);
+      const onAbort = () => finish(null);
+      asks.set(id, { mission: m.id, questions, done: finish });
+      signal?.addEventListener('abort', onAbort);
+      if (signal?.aborted) return onAbort();
+      publish({ type: 'ask', id, questions });
+    });
+  };
   const canUseTool: CanUseTool = async (name, input, opts) => {
+    if (name === 'AskUserQuestion') {
+      return opts?.agentID ? { behavior: 'deny', message: 'Only the orchestrator can ask the user questions.' } : ask(input, opts?.signal);
+    }
     const why = check(m, name, input, !!opts?.agentID || !members.size);
     return why ? { behavior: 'deny', message: why } : { behavior: 'allow', updatedInput: foreground(name, input) ?? input };
   };
@@ -390,6 +478,7 @@ async function run(m: Mission) {
     error = m.ac.signal.aborted ? 'Stopped by you.' : cut((e as Error)?.message || String(e), 200);
   }
 
+  closeAsks(m.id);
   for (const [id] of delegations) publish({ type: 'activity', phase: 'end', agent: owner.get(id) ?? 'aiko' });
 
   const r = result as SDKResultMessage | null; // assigned inside the loop above

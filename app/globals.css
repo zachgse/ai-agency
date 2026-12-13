@@ -199,6 +199,14 @@ footer div{display:inline-block;animation:ticker 40s linear infinite;padding-lef
 .x{width:36px;height:36px;border:2.5px solid var(--line);border-radius:10px;background:#fff;color:#1b1d3a;font-size:22px;line-height:1;cursor:pointer}
 .fld select{width:100%;height:40px;border:3px solid var(--line);border-radius:12px;padding:0 10px;font:inherit;font-size:15px;font-weight:400;background:var(--bg);color:var(--ink)}
 .team fieldset.skills{display:grid;gap:8px}
+.ask{display:grid}
+.team fieldset.ask-q{display:grid;gap:8px;padding:8px 12px 10px}
+.ask-q legend{padding:0 6px;font-size:15px;font-weight:800}
+.ask-chip{display:inline-block;margin-right:8px;padding:1px 10px;border:2px solid var(--line);border-radius:99px;background:var(--sun);color:#1b1d3a;font-size:12px}
+.team .ask-q label:not(.fld){align-items:flex-start;gap:8px}
+.team .ask-q label.fld{display:grid;gap:2px}
+.ask-q label>span{min-width:0}
+.ask-q small{display:block;font-weight:400;color:var(--soft)}
 .skill-list{display:grid;gap:8px;max-height:200px;overflow-y:auto}
 .team .skill-list label{align-items:flex-start;gap:8px}
 .skill-list label>span{min-width:0}
