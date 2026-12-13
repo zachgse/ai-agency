@@ -36,6 +36,8 @@ export interface TeamAgent extends Character {
   description?: string;
   /** Teammates only. */
   tools?: TeamTool[];
+  /** Teammates only: skill names (folders in ~/.claude/skills), preloaded at start. */
+  skills?: string[];
   /** Short label the director's team list uses for an unchanged built-in. */
   short?: string;
   builtin: boolean;
@@ -48,9 +50,17 @@ export interface AgentFields extends Look {
   prompt: string;
   tools: TeamTool[];
   model: string;
+  skills: string[];
 }
 
-export interface RoleTemplate extends Omit<AgentFields, 'name'> {}
+export interface RoleTemplate extends Omit<AgentFields, 'name' | 'skills'> { skills?: string[] }
+
+/** An installed Claude Code skill. studio: installed by this app. */
+export interface SkillInfo { name: string; description: string; studio: boolean }
+/** A skill to install: SKILL.md name, description and markdown body. */
+export interface SkillDraft { name: string; description: string; body: string }
+/** GET /api/skills. */
+export interface SkillsResponse { skills: SkillInfo[]; catalog: { name: string; description: string }[]; dir: string; error?: string }
 
 /** GET /api/agents, and a successful POST. */
 export interface TeamResponse {

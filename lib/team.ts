@@ -2,7 +2,7 @@
 // saved in data/agents.json.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { ACCS, AGENTS, MODELS, ROLE_TEMPLATES, STYLES, TEAM_TOOLS } from './agents';
+import { ACCS, AGENTS, MAX_SKILLS, MODELS, ROLE_TEMPLATES, SKILL_NAME, STYLES, TEAM_TOOLS } from './agents';
 import { exportTeam } from './export';
 import { ROLE } from './prompts';
 import type { Character, TeamAgent, TeamResponse } from './types';
@@ -49,14 +49,20 @@ const tools = (v: unknown) => (Array.isArray(v) && v.length && v.every((t) => TE
 // Each returns the cleaned value, or undefined if it is not acceptable.
 // Colors end up inside SVG markup, so they must stay strict.
 const LOOK: Record<string, Clean> = { name: line(24), role: line(30), jp: line(8, 0), c: color, hair: color, eye: color, out: color, style: oneOf(STYLES), acc: oneOf(ACCS), model };
-const MEMBER: Record<string, Clean> = { ...LOOK, description: line(300), prompt: block(4000), tools };
+// Skill names only (existence is checked when a mission runs). Missing: none. Invalid: rejected.
+const skills = (v: unknown) => {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.length > MAX_SKILLS || !v.every((s) => typeof s === 'string' && SKILL_NAME.test(s))) return undefined;
+  return [...new Set(v as string[])].sort();
+};
+const MEMBER: Record<string, Clean> = { ...LOOK, description: line(300), prompt: block(4000), tools, skills };
 const LEAD: Record<string, Clean> = { ...LOOK, prompt: block(4000, 0) };   // the director: prompt = optional extra instructions
 const fieldsFor = (id: string) => (id === DIRECTOR ? LEAD : MEMBER);
 
 const isBuiltin = (id: string) => AGENTS.some((a) => a.id === id);
 const isCustomId = (id: string) => ID.test(id) && !RESERVED.has(id) && !(id in {}) && !isBuiltin(id);
 const isObject = (v: unknown): v is Raw => !!v && typeof v === 'object' && !Array.isArray(v);
-const defaults = (a: Character): TeamAgent => ({ ...a, builtin: true, model: 'inherit', prompt: '', ...(a.id === DIRECTOR ? {} : ROLE[a.id]) });
+const defaults = (a: Character): TeamAgent => ({ ...a, builtin: true, model: 'inherit', prompt: '', ...(a.id === DIRECTOR ? {} : { skills: [], ...ROLE[a.id] }) });
 
 // ---------- storage ----------
 

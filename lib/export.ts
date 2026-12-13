@@ -39,6 +39,7 @@ function render(team: TeamAgent[]): Map<string, string> {
       description: q(`${a.name} (${a.role}), agency team. ${a.description ?? ''}`.trim()),
       tools: (a.tools ?? []).join(', ') || undefined,
       model: a.model && a.model !== 'inherit' ? a.model : undefined, // unset: the orchestrator's model
+      skills: a.skills?.length ? JSON.stringify(a.skills) : undefined,
     }, memberPrompt('cli', a, cliName)));
   }
   return out;

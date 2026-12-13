@@ -2,10 +2,12 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { AgentDefinition, CanUseTool, HookCallback, SDKAssistantMessage, SDKResultMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { SKILL_PLUGIN } from './agents';
 import { BRIEF_DOCS, type ProjectBrief } from './brief';
 import { publish } from './bus';
 import { describe, type ToolInput } from './events';
 import { directorPrompt, LEAD_EFFORT, leadModel, memberPrompt } from './prompts';
+import { prepareSkillPlugin } from './skills';
 import { loadTeam } from './team';
 import type { TeamAgent, Target } from './types';
 import { noteRateLimit } from './usage';
@@ -129,13 +131,18 @@ const refs = () => `Other projects and past missions under ${PROJECTS} can be re
 const where = (m: Mission) => (m.existing ? 'existing' : 'new');
 
 // The SDK definition of each teammate (everyone except the orchestrator).
-function subagents(m: Mission, team: TeamAgent[]): Record<string, AgentDefinition> {
-  return Object.fromEntries(team.filter((a) => a.id !== 'aiko').map((a) => [a.id, {
-    description: a.description ?? '',
-    prompt: memberPrompt(where(m), a, (id) => id, refs()),
-    tools: a.tools,
-    model: a.model || 'inherit',
-  }]));
+// `have` = the skills that exist and are in the mission's skill plugin.
+function subagents(m: Mission, team: TeamAgent[], have: Set<string>): Record<string, AgentDefinition> {
+  return Object.fromEntries(team.filter((a) => a.id !== 'aiko').map((a) => {
+    const skills = (a.skills ?? []).filter((s) => have.has(s)).map((s) => `${SKILL_PLUGIN}:${s}`);
+    return [a.id, {
+      description: a.description ?? '',
+      prompt: memberPrompt(where(m), a, (id) => id, refs()),
+      tools: a.tools,
+      model: a.model || 'inherit',
+      ...(skills.length ? { skills } : {}),
+    }];
+  }));
 }
 
 // The mission message: the user's mission, plus their gists for the project docs.
@@ -344,6 +351,14 @@ async function run(m: Mission) {
     const { agents: team, error: teamError } = await loadTeam();
     for (const a of team) if (a.id !== 'aiko') members.add(a.id);
     if (teamError) publish({ type: 'say', agent: 'aiko', text: teamError });
+    // Skills the teammates were given are copied into a local plugin; a failure here just means no skills.
+    let plug: Awaited<ReturnType<typeof prepareSkillPlugin>> | null = null;
+    try { plug = await prepareSkillPlugin(team.flatMap((a) => (a.id === 'aiko' ? [] : a.skills ?? []))); }
+    catch (err) {
+      console.error(`Could not prepare skills: ${(err as Error).message}`);
+      publish({ type: 'say', agent: 'aiko', text: `Skills unavailable this run: ${(err as Error).message}` });
+    }
+    if (plug?.missing.length) publish({ type: 'say', agent: 'aiko', text: `Skipped missing skills: ${plug.missing.join(', ')}` });
     if (m.ac.signal.aborted) throw new Error('Stopped by you.');
     const q = query({
       prompt: missionPrompt(m),
@@ -352,7 +367,8 @@ async function run(m: Mission) {
         model: leadModel(team.find((a) => a.id === 'aiko')),
         effort: LEAD_EFFORT,
         systemPrompt: director(m, team),
-        agents: subagents(m, team),
+        agents: subagents(m, team, new Set(plug?.skills)),
+        plugins: plug?.skills.length ? [{ type: 'local', path: plug.path }] : [],
         tools: TOOLS,
         permissionMode: 'default',
         canUseTool,

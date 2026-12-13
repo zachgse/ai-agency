@@ -196,6 +196,15 @@ footer div{display:inline-block;animation:ticker 40s linear infinite;padding-lef
 .mh h2{flex:1;font-size:20px}
 .x{width:36px;height:36px;border:2.5px solid var(--line);border-radius:10px;background:#fff;color:#1b1d3a;font-size:22px;line-height:1;cursor:pointer}
 .fld select{width:100%;height:40px;border:3px solid var(--line);border-radius:12px;padding:0 10px;font:inherit;font-size:15px;font-weight:400;background:var(--bg);color:var(--ink)}
+.team fieldset.skills{display:grid;gap:8px}
+.skill-list{display:grid;gap:4px;max-height:160px;overflow-y:auto}
+.skill-list label{align-items:flex-start}
+.skill-list small{font-weight:400}
+.skill-row,.skill-gen{display:flex;gap:8px;align-items:flex-start}
+.skill-row select{flex:1;min-width:0;height:40px}
+.skill-gen textarea{flex:1;min-width:0;resize:vertical;border:2px solid var(--line);border-radius:12px;padding:6px 10px;font:inherit;font-size:14px;background:var(--bg);color:var(--ink)}
+.skill-draft{display:grid;gap:6px;border:2px dashed var(--line);border-radius:12px;padding:8px}
+.skill-draft textarea{font-family:ui-monospace,monospace;font-size:13px}
 .mf{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center}
 .mf.danger{justify-content:flex-start}
 .mf.danger span{flex:1 1 200px;font-weight:800;font-size:14px}

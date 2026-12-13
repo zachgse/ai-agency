@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type InputHTMLAttributes } from 'react';
 import { ACCS, MODELS, ROLE_TEMPLATES, STYLES, TEAM_TOOLS, chara } from '@/lib/agents';
+import SkillPicker from './SkillPicker';
 import type { AgentFields, TeamAgent, TeamResponse, TeamTool } from '@/lib/types';
 
 export const NEW = '+new';
-const BLANK: AgentFields = { name: '', role: '', jp: '', description: '', prompt: '', tools: ['Read', 'Glob', 'Grep'], c: '#a56bff', hair: '#5a3f8f', eye: '#a56bff', out: '#e8f0ff', style: 'bob', acc: 'star', model: 'inherit' };
+const BLANK: AgentFields = { name: '', role: '', jp: '', description: '', prompt: '', tools: ['Read', 'Glob', 'Grep'], c: '#a56bff', hair: '#5a3f8f', eye: '#a56bff', out: '#e8f0ff', style: 'bob', acc: 'star', model: 'inherit', skills: [] };
 type ColorKey = 'c' | 'hair' | 'eye' | 'out';
 type TextKey = 'name' | 'role' | 'jp' | 'description';
 const COLORS: [ColorKey, string][] = [['c', 'Theme'], ['hair', 'Hair'], ['eye', 'Eyes'], ['out', 'Outfit']];
@@ -134,6 +135,7 @@ export default function AgentModal({ target, team, removed = [], ready, error, o
                 {TEAM_TOOLS.map((t) => <label key={t}><input type="checkbox" checked={d.tools.includes(t)} onChange={() => toggle(t)} />{t}</label>)}
               </fieldset>
             )}
+            {!director && <SkillPicker value={d.skills ?? []} onChange={(skills) => { setD((x) => ({ ...x, skills })); setNote(''); }} />}
             <fieldset>
               <legend>Look</legend>
               {COLORS.map(([k, label]) => <label key={k}><input type="color" value={d[k]} onChange={set(k)} />{label}</label>)}

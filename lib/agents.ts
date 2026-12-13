@@ -36,7 +36,11 @@ export const AGENTS: Character[] = [
 // What a teammate may be given. Bash runs shell commands in the target folder (guarded);
 // Agent lets a teammate start helper subagents of its own.
 export const TEAM_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'Agent', 'WebSearch', 'WebFetch'] as const;
-export const STYLES = ['long', 'spiky', 'twin', 'messy', 'bob', 'pony'] as const;
+// Claude Code skills: valid folder names, how many one teammate may preload, and the plugin they are served from.
+export const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+export const MAX_SKILLS = 16;
+export const SKILL_PLUGIN = 'agency-skills';
+export const STYLES =['long', 'spiky', 'twin', 'messy', 'bob', 'pony'] as const;
 export const ACCS = ['none', 'ribbon', 'glasses', 'beret', 'headset', 'catears', 'star'] as const;
 export const IDLE = ['Coffee time~', 'Stretching…', 'Humming a song', 'Tidying the desk', 'Zzz…', 'Reading manga'];
 export const PRESETS = ['Find and fix the bug in …', 'Review my recent changes', 'Add tests for …', 'Plan the database for …', 'Which hooks, skills and MCP servers does this project need?'];
