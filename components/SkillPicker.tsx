@@ -82,13 +82,13 @@ export default function SkillPicker({ value, onChange }: { value: string[]; onCh
         {skills.map((s) => (
           <label key={s.name} title={s.description}>
             <input type="checkbox" checked={value.includes(s.name)} disabled={!!working || (!value.includes(s.name) && full)} onChange={() => toggle(s.name)} />
-            <span>{s.name}<small className="hint"> {s.description}</small></span>
+            <span>{s.name}<small className="hint">{s.description}</small></span>
           </label>
         ))}
         {missing.map((n) => (
           <label key={n} title="This skill is no longer installed">
             <input type="checkbox" checked onChange={() => toggle(n)} />
-            <span>{n}<small className="hint"> (missing)</small></span>
+            <span>{n}<small className="hint">(missing)</small></span>
           </label>
         ))}
       </div>
