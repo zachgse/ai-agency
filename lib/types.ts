@@ -62,6 +62,21 @@ export interface TeamResponse {
 
 export type Phase = 'start' | 'end';
 
+/** One plan-limit window: percent used (0-100) and when it resets (ISO). */
+export interface UsageWindow {
+  pct: number;
+  resetsAt: string | null;
+}
+
+/** GET /api/usage: Claude plan limits. available is false for API-key sessions. */
+export interface UsageInfo {
+  available: boolean;
+  fiveHour?: UsageWindow;
+  sevenDay?: UsageWindow;
+  fetchedAt: number;
+  error?: string;
+}
+
 /** Events on the studio's live feed (/api/stream). */
 export type StudioEvent =
   | { type: 'hello' }
@@ -70,6 +85,7 @@ export type StudioEvent =
   | { type: 'activity'; agent: string; phase: Phase; text?: string; long?: boolean; tool?: string }
   | { type: 'say'; agent: string; text?: string }
   | { type: 'step'; agent: string; text?: string }
+  | { type: 'usage'; usage: UsageInfo }
   | { type: 'done'; ok?: boolean; existing?: boolean; text?: string; files?: string[]; dir?: string; reports?: string; cost?: number | null };
 
 export type Stamped<E extends StudioEvent = StudioEvent> = E & { at: number };

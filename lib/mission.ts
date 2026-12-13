@@ -8,6 +8,7 @@ import { describe, type ToolInput } from './events';
 import { directorPrompt, LEAD_EFFORT, leadModel, memberPrompt } from './prompts';
 import { loadTeam } from './team';
 import type { TeamAgent, Target } from './types';
+import { noteRateLimit } from './usage';
 
 /** A running mission. */
 interface Mission {
@@ -367,6 +368,7 @@ async function run(m: Mission) {
       if (msg.type === 'assistant') onAssistant(msg);
       else if (msg.type === 'user') onUser(msg);
       else if (msg.type === 'result') result = msg;
+      else if (msg.type === 'rate_limit_event') noteRateLimit(msg.rate_limit_info);
     }
   } catch (e) {
     error = m.ac.signal.aborted ? 'Stopped by you.' : cut((e as Error)?.message || String(e), 200);

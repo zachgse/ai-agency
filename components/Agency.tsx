@@ -2,7 +2,7 @@
 import { useEffect, useReducer, useRef, useState, type CSSProperties } from 'react';
 import { AGENTS, IDLE, PRESETS, chara } from '@/lib/agents';
 import { BRIEF_DOCS, BRIEF_MAX, type ProjectBrief } from '@/lib/brief';
-import type { Stamped, Target, TeamAgent, TeamResponse } from '@/lib/types';
+import type { Stamped, Target, TeamAgent, TeamResponse, UsageInfo, UsageWindow } from '@/lib/types';
 import AgentModal, { NEW } from './TeamEditor';
 
 // ---- the studio's mutable state (kept in a ref, re-rendered with force()) ----
@@ -54,6 +54,31 @@ function Dot({ a }: { a?: TeamAgent }) {
   return <span className="dot" style={vars({ '--c': a.c })} dangerouslySetInnerHTML={{ __html: chara(a) }} />;
 }
 
+// "resets in 2h 14m" within a day, otherwise "resets Thu 9:00".
+function resetText(iso: string | null): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (isNaN(t)) return '';
+  const ms = t - Date.now();
+  if (ms <= 0) return 'resetting now';
+  const min = Math.ceil(ms / 60000);
+  if (min < 60) return `resets in ${min}m`;
+  if (ms < 86400000) return `resets in ${Math.floor(min / 60)}h ${min % 60}m`;
+  const d = new Date(t);
+  return `resets ${d.toLocaleDateString(undefined, { weekday: 'short' })} ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+}
+
+function Meter({ label, w }: { label: string; w?: UsageWindow }) {
+  const pct = w ? Math.round(w.pct) : 0, lvl = pct >= 90 ? ' hot' : pct >= 75 ? ' warn' : '';
+  return (
+    <div className={'meter' + lvl}>
+      <span className="ml">{label}</span>
+      <span className="bar"><i style={{ width: `${w ? Math.max(2, Math.min(100, w.pct)) : 0}%` }} /></span>
+      <b>{w ? `${pct}%` : '–'}</b>
+      <small>{w ? resetText(w.resetsAt) : ''}</small>
+    </div>
+  );
+}
+
 const fresh = (): Desk => ({ mode: '', bubble: 'Ready!', pop: 0, p: 0, task: null, until: 0 });
 const QUIPS: Record<string, string> = { aiko: 'is delegating', finder: 'knows where everything is', researcher: 'has 40 docs tabs open', architect: 'is drawing one more box', database: 'added another index', coder: 'says it works on their machine', tester: 'found one more bug', reviewer: 'left a nit' };
 
@@ -84,6 +109,7 @@ export default function Agency() {
   if (!E.current) E.current = initState();
   const studio = useRef<HTMLDivElement>(null), planes = useRef<HTMLDivElement>(null), logRef = useRef<HTMLDivElement>(null);
   const st = useRef<Record<string, HTMLDivElement | null>>({});
+  const usageTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [stamp, setStamp] = useState<{ k: number; text: string } | null>(null);
   const [text, setText] = useState('');
   const [folder, setFolder] = useState('');
@@ -127,6 +153,8 @@ export default function Agency() {
     }
     force();
   }).catch(() => {});
+  const [usage, setUsage] = useState<UsageInfo | null>(null);
+  const loadUsage = (refresh = false) => fetch('/api/usage' + (refresh ? '?refresh=1' : '')).then((r) => (r.ok ? r.json() : Promise.reject(new Error('usage ' + r.status)))).then((j: UsageInfo) => setUsage(j)).catch(() => {});
   const [link, setLink] = useState<'connecting' | 'on' | 'off'>('connecting');
   const [deco, setDeco] = useState<Deco>({ petals: [], clouds: [] });
 
@@ -208,6 +236,7 @@ export default function Agency() {
   const apply = (ev: Stamped) => {
     const e = E.current;
     if (ev.type === 'team') return loadTeam();
+    if (ev.type === 'usage') return setUsage(ev.usage);
     e.seenLive = true;
     if (ev.type === 'mission') {
       const real = ev.source === 'claude';
@@ -234,6 +263,8 @@ export default function Agency() {
         post('aiko', n ? `${ev.existing ? 'Changed' : 'Created'} ${n} ${n === 1 ? 'file' : 'files'} in ${ev.dir}${list}${cost}` : `No files were ${ev.existing ? 'changed' : 'saved'}${cost}.`);
         if (ev.reports) post('aiko', `Full reports from each agent: ${ev.reports}/`);
         setTimeout(loadTargets, 300);
+        clearTimeout(usageTimer.current);
+        usageTimer.current = setTimeout(() => loadUsage(true), 1500);
         if (m && !ev.ok) { m.s = 'done'; m.failed = true; flash('aiko', '', 1); say('aiko', 'Mission stopped'); return; }
       }
       if (m) finish(m);
@@ -283,6 +314,8 @@ export default function Agency() {
     if (!e.greeted) { e.greeted = true; post('aiko', 'Good morning, team! Give us a mission and we will get to work.'); }
     loadTargets();
     loadTeam();
+    loadUsage();
+    const poll = setInterval(() => loadUsage(), 120000);
     const iv = setInterval(() => {
       e.beat++;
       const now = Date.now();
@@ -316,7 +349,7 @@ export default function Agency() {
       }
       force();
     }, 200);
-    return () => clearInterval(iv);
+    return () => { clearInterval(iv); clearInterval(poll); clearTimeout(usageTimer.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -334,6 +367,16 @@ export default function Agency() {
         <div className="logo"><h1>AI Agency</h1><span className="jp">エージェント社</span></div>
         <span className={'live' + (link === 'on' ? ' on' : '')}><i />{link === 'on' ? 'Listening for Claude Code' : link === 'off' ? 'Stream offline' : 'Connecting…'}</span>
         <button type="button" className="add" onClick={() => setEditing(NEW)}>+ Add agent</button>
+        {usage?.available ? (
+          <div className="usage" title="Your Claude plan limits">
+            <Meter label="Session" w={usage.fiveHour} />
+            <Meter label="Week" w={usage.sevenDay} />
+          </div>
+        ) : (
+          <div className="usage na" title={usage ? usage.error || 'Plan limits are only shown when signed in with a Claude subscription (not an API key).' : 'Reading your plan limits…'}>
+            {usage ? 'Plan limits n/a' : 'Plan limits…'}
+          </div>
+        )}
         <div className="stats">
           <div className="stat"><b>{e.S.m}</b><span>Missions done</span></div>
           <div className="stat"><b>{e.S.t}</b><span>Tasks done</span></div>

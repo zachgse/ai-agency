@@ -19,6 +19,18 @@ button,input{font:inherit;color:inherit}
 .stat{background:var(--card);color:var(--ink);border:3px solid var(--line);border-radius:14px;padding:4px 14px;box-shadow:3px 3px 0 var(--line);min-width:96px}
 .stat b{display:block;font-family:var(--disp);font-weight:400;font-size:22px;line-height:1.1}
 .stat span{font-size:13px;color:var(--soft)}
+.usage{display:flex;flex-direction:column;gap:3px;background:var(--card);color:var(--ink);border:3px solid var(--line);border-radius:14px;padding:4px 12px;box-shadow:3px 3px 0 var(--line);min-width:230px;margin-inline-start:auto}
+.usage+.stats{margin-inline-start:0}
+.usage.na{font-size:13px;color:var(--soft);min-width:0}
+.meter{display:grid;grid-template-columns:52px minmax(60px,1fr) 38px auto;gap:8px;align-items:center;font-size:13px;line-height:1.3}
+.meter .ml{font-weight:800}
+.meter .bar{height:8px;border:2px solid var(--line);border-radius:99px;background:var(--bg);overflow:hidden}
+.meter .bar i{display:block;height:100%;background:#3dcf8e;transition:width .4s}
+.meter.warn .bar i{background:var(--sun)}
+.meter.hot .bar i{background:var(--pink)}
+.meter b{font-family:var(--disp);font-weight:400;text-align:end}
+.meter small{color:var(--soft);font-size:12px;white-space:nowrap}
+@media(max-width:760px){.usage{width:100%;margin-inline-start:0}.meter{grid-template-columns:52px minmax(40px,1fr) 38px}.meter small{grid-column:1/-1;text-align:end;margin-top:-4px}}
 .live{display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:14px;background:var(--line);color:#fff;padding:4px 12px;border-radius:99px}
 .live i{width:9px;height:9px;border-radius:50%;background:#ff6b6b}
 .live.on i{background:#3dff9a;animation:pulse 1.2s infinite}
