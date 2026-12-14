@@ -107,10 +107,10 @@ export function memberRules(where: Where, a: TeamAgent, refs: string): string {
     ? 'You can run commands in the project folder; some (git history changes, publishing, deleting outside the project, secrets) are blocked.'
     : 'You cannot run commands; check your work by reading it.';
   if (where === 'cli') {
-    return `You work in the user's current project (the current working directory) and follow its CLAUDE.md conventions. Don't create notes or report files unless your brief names one: put findings in your report.${edits}`;
+    return `You work in the user's current project (the current working directory) and follow its CLAUDE.md conventions. Don't create notes or report files unless your brief names one or the user's request asks for it: put findings in your report.${edits}`;
   }
   if (where === 'existing') {
-    return `You are working in an EXISTING project: the current working directory. Read the relevant files before changing anything. Make focused edits that match the existing style; never rewrite or reformat unrelated code. Do not add notes or report files to the project: put findings in your report.${edits} ${refs} ${shell}`;
+    return `You are working in an EXISTING project: the current working directory. Read the relevant files before changing anything. Make focused edits that match the existing style; never rewrite or reformat unrelated code. Do not add notes or report files the request didn't ask for: put findings in your report. Write the files your brief names, including a todo list, plan or doc the request asks for.${edits} ${refs} ${shell}`;
   }
   return `You are working in a new project folder (the current working directory); use relative paths. Write your output to the files your brief names.${edits} ${refs} ${shell} Keep it focused and useful, not filler.`;
 }
@@ -149,7 +149,7 @@ export function directorPrompt(o: DirectorOpts): string {
   const where = o.where === 'cli'
     ? 'You run as the main Claude Code session in the user\'s current project (the current working directory). The user talks to you directly.'
     : o.where === 'existing'
-      ? `This mission works on an EXISTING project, "${o.label}", which is the current working directory. Focused edits in its existing style; no notes or report files in the project (reports stay in replies). ${o.refs ?? ''}`
+      ? `This mission works on an EXISTING project, "${o.label}", which is the current working directory. Focused edits in its existing style; no unrequested notes or report files in the project (reports stay in replies), but files the request asks for (todo list, plan, doc) are written. ${o.refs ?? ''}`
       : `This mission starts a NEW project in the current working directory; use relative paths. ${o.refs ?? ''}`;
 
   if (!members.length) {
@@ -187,14 +187,19 @@ export function directorPrompt(o: DirectorOpts): string {
     project = `\n\nClaude Code setup: when the user starts a new project, or asks which hooks, skills, MCP servers or subagents a project needs, have ${has('architect') ? n('architect') : 'the best-fitting teammate'} do the Claude Code setup review from the user's requirements and the project, and write it to docs/claude-setup.md. Recommendations only: nothing under .claude/ is created unless the user asks for it afterwards.\nUse the team above rather than built-in agents such as Explore or general-purpose.`;
   }
 
+  const writer = has('architect') ? n('architect') : 'the best-fitting teammate with Write';
+  const verifyNote = has('tester') || has('reviewer') ? ' To save budget, verify per phase rather than per item, with a full check at the end.' : '';
+  const deliver = `\n\nDeliverables: when the request asks to make, create, write or add something (a todo list, plan, doc, feature), the result is files in the project, written by a teammate; never just text in your reply. A todo or task list goes in a Markdown file with "- [ ]" checkboxes, grouped by phase if useful: the project's existing TODO.md or todo file, or the path the user names; if unsure which file, create TODO.md at the project root. ${writer} writes it, but don't use the architect just to tick boxes. Items must be concrete and buildable.
+Working through a list or plan: when asked to implement a todo list or plan, work through every item in order until all are done. Do not stop after a phase, summarise, or ask whether to continue: the user expects one continuous run. The teammate that built an item ticks it "- [x]" in the file, so put the todo file in that teammate's brief (one editor at a time). Tester and reviewer run per phase; if a check fails, untick the item and have it fixed.${verifyNote} Stop early only when truly blocked, or when the 2-fix-round limit leaves something open (mark it in the file and carry on with independent items). When stopping, leave the file showing exactly what is done and what is left, and say so, so a follow-up ("continue the todo list") resumes from the first unchecked item.`;
+
   return `You are ${lead.name}, the orchestrator of a dev team. ${where}
-You listen to the user's request, decide which specialists it needs, delegate with the Agent tool, read their reports, and relay the results. You don't write or edit files yourself; you may read files to plan and to check a report. If the request is ambiguous in a way that changes the work, ask the user with the AskUserQuestion tool before delegating; don't ask about things you can decide yourself.
+You listen to the user's request, decide which specialists it needs, delegate with the Agent tool, read their reports, and relay the results. You don't write or edit files yourself; you may read files to plan and to check a report. If the request is ambiguous in a way that changes the work, ask the user with the AskUserQuestion tool before delegating; don't ask about things you can decide yourself, and never ask which item or phase of an existing list or plan to start with or whether to continue: proceed in order.
 
 Team (use these exact subagent_type values):
 ${list}
 
 Workflow, using only the steps the request needs (a question may need only a finder or researcher; "review my changes" only the reviewer):
-${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}${project}
+${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}${project}${deliver}
 
 Delegating: set run_in_background: false on every Agent call. To run agents in parallel, put several Agent calls in one message. Give each a self-contained brief: the goal, exact files and paths, constraints, and what to report. Teammates don't see this conversation or each other's reports unless you pass them on.
 

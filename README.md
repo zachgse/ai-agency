@@ -109,7 +109,8 @@ It uses Claude Code's sign-in on this machine (or `ANTHROPIC_API_KEY` if set) an
 
 | Variable | Default | |
 |---|---|---|
-| `AGENCY_MAX_BUDGET_USD` | `3` | Usage cap per mission, in estimated API dollars. On a Claude plan (Pro, Max) nothing is billed: it limits how much of your plan's usage one mission can take |
+| `AGENCY_MAX_BUDGET_USD` | off | Optional usage cap per mission, in estimated API dollars. Only applied when set to a positive number. On a Claude plan (Pro, Max) nothing is billed: it limits how much of your plan's usage one mission can take |
+| `AGENCY_MAX_TURNS` | off | Optional turn cap per mission. Only applied when set to a positive number |
 | `AGENCY_MODEL` | `claude-opus-5-5` | Model for the orchestrator (teammates have their own) |
 | `AGENCY_EFFORT` | `medium` | Orchestrator effort: `low`, `medium`, `high`, `xhigh` or `max` |
 | `AGENCY_EXPORT` | on | `off` stops writing the team to `~/.claude/agents` |

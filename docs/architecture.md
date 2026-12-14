@@ -62,7 +62,7 @@ AGENTS.md                  Next.js agent rules (auto-managed by next dev)
 2. `startMission()` allows one mission at a time (module state on `globalThis`; a second start returns 409). Target `new` creates a folder in the projects root; otherwise the target must be one from `listTargets()`.
 3. `run()` snapshots the team with `loadTeam()`, copies selected skills into a local plugin (`prepareSkillPlugin`), and calls the SDK `query()`:
    - `cwd` = target folder, `systemPrompt` = `directorPrompt(...)`, `agents` = one subagent per teammate (`memberPrompt`, tools, model, skills).
-   - `settingSources: []` so the target project's own hooks and CLAUDE.md are ignored; `persistSession: false`; `maxBudgetUsd` = BUDGET; `maxTurns` 80 (120 with a project brief).
+   - `settingSources: []` so the target project's own hooks and CLAUDE.md are ignored; `persistSession: false`; `maxBudgetUsd` (BUDGET) and `maxTurns` (`AGENCY_MAX_TURNS`) are passed only when the env var is set; no cap by default.
 4. Teammate calls run in the foreground; their reports come back as the Agent tool result.
 
 ### Guard and locks
@@ -123,7 +123,8 @@ Names only; set them in the environment or `.env.local`.
 | --- | --- |
 | `AGENCY_MODEL` | Orchestrator model (default in `lib/prompts.ts`) |
 | `AGENCY_EFFORT` | Orchestrator effort: low, medium, high, xhigh, max |
-| `AGENCY_MAX_BUDGET_USD` | Per-mission cost cap (default 3) |
+| `AGENCY_MAX_BUDGET_USD` | Optional per-mission cost cap, positive number (off by default) |
+| `AGENCY_MAX_TURNS` | Optional per-mission turn cap, positive integer (off by default) |
 | `AGENCY_PROJECTS_ROOT` | Folder missions may read and create projects in (default: the app's parent folder) |
 | `AGENCY_AGENTS_DIR` | Where the Claude Code export is written (default `~/.claude/agents`) |
 | `AGENCY_EXPORT` | `0`/`off`/`false`/`no` disables the export |

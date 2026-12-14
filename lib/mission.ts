@@ -25,7 +25,14 @@ interface Mission {
 type MissionInput = ToolInput & { glob?: unknown; subagent_type?: unknown };
 type Raw = Record<string, unknown>;
 
-export const BUDGET = Number(process.env.AGENCY_MAX_BUDGET_USD || 3);
+// Both caps are opt-in: on a Claude plan the dollar figure is an estimate, the plan's own windows are the limit.
+function positiveEnv(name: string, int = false): number | undefined {
+  const n = Number(process.env[name]);
+  const v = int ? Math.floor(n) : n;
+  return Number.isFinite(v) && v > 0 ? v : undefined;
+}
+export const BUDGET = positiveEnv('AGENCY_MAX_BUDGET_USD');
+const MAX_TURNS = positiveEnv('AGENCY_MAX_TURNS', true);
 const APP = process.cwd();                                   // this studio app
 const APP_NAME = path.basename(APP);
 const MISSIONS = path.join(APP, 'missions');                 // older missions (still listed)
@@ -463,8 +470,8 @@ async function run(m: Mission) {
         hooks: { PreToolUse: [{ hooks: [guardHook] }], SubagentStop: [{ hooks: [stopHook] }] },
         settingSources: [],      // isolation: ignore the target project's own hooks/CLAUDE.md
         persistSession: false,
-        maxBudgetUsd: BUDGET,
-        maxTurns: m.brief ? 120 : 80, // writing the docs adds a round of work
+        ...(BUDGET ? { maxBudgetUsd: BUDGET } : {}),
+        ...(MAX_TURNS ? { maxTurns: MAX_TURNS } : {}),
         abortController: m.ac,
       },
     });
@@ -484,8 +491,8 @@ async function run(m: Mission) {
   const r = result as SDKResultMessage | null; // assigned inside the loop above
   const ok = !error && r?.subtype === 'success';
   if (!ok && !error) {
-    error = r?.subtype === 'error_max_budget_usd' ? `Hit the usage cap (about $${BUDGET}) for one mission.`
-      : r?.subtype === 'error_max_turns' ? 'Ran out of turns.'
+    error = r?.subtype === 'error_max_budget_usd' ? `Cut short: hit the usage cap (about $${BUDGET}) for one mission. Start a mission like "continue the todo list" to resume from the file, or raise AGENCY_MAX_BUDGET_USD.`
+      : r?.subtype === 'error_max_turns' ? 'Cut short: ran out of turns. Start a mission like "continue the todo list" to resume from the file.'
       : 'Something went wrong while running the mission.';
   }
   // The orchestrator's final message relays the reports: keep its line breaks.
