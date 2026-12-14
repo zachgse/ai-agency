@@ -15,6 +15,10 @@ export const AGENTS: Character[] = [
     think: ['Drawing boxes', 'Weighing trade-offs', 'Naming things', 'Planning the layers'],
     start: ['Sketching the design.', 'Thinking about structure.'],
     done: ['Plan is ready.', 'Architecture decided.'] },
+  { id: 'designer', name: 'Rin', role: 'Designer', jp: 'デザイン', hair: '#7a1f6b', eye: '#ff6fd8', out: '#ffd9f4', c: '#ff6fd8', style: 'bob', acc: 'ribbon',
+    think: ['Picking a palette', 'Pairing fonts', 'Nudging the spacing', 'Checking contrast'],
+    start: ['Setting the look.', 'Opening the style guide.'],
+    done: ['Design is ready.', 'Looks good, and readable too.'] },
   { id: 'database', name: 'Mika', role: 'Database', jp: 'データ', hair: '#ffd34d', eye: '#ff7a2f', out: '#ff9fc8', c: '#ff9f2f', style: 'twin', acc: 'beret',
     think: ['Normalizing tables', 'Adding an index', 'Writing a migration', 'Checking relations'],
     start: ['Opening the schema.', 'Looking at the data.'],
@@ -43,7 +47,7 @@ export const SKILL_PLUGIN = 'agency-skills';
 export const STYLES =['long', 'spiky', 'twin', 'messy', 'bob', 'pony'] as const;
 export const ACCS = ['none', 'ribbon', 'glasses', 'beret', 'headset', 'catears', 'star'] as const;
 export const IDLE = ['Coffee time~', 'Stretching…', 'Humming a song', 'Tidying the desk', 'Zzz…', 'Reading manga'];
-export const PRESETS = ['Find and fix the bug in …', 'Review my recent changes', 'Add tests for …', 'Plan the database for …', 'Which hooks, skills and MCP servers does this project need?'];
+export const PRESETS = ['Find and fix the bug in …', 'Review my recent changes', 'Add tests for …', 'Design the look of …','Plan the database for …', 'Which hooks, skills and MCP servers does this project need?'];
 
 // Static, internal SVG markup for a chibi character (no user input goes in here).
 export function chara(a: Look & { id: string }): string {
@@ -101,9 +105,6 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
   researcher: T('Researcher', '調査', 'Researcher. Use when the mission needs outside knowledge: audience, competitors, references, docs.',
     'Research the brief (use web search when useful). In a new project, write research.md: audience, 3-5 references, key insights, recommendations. In an existing project, report findings in your reply.',
     [...READ, 'Write', ...WEB], 'inherit', { c: '#2fb5ff', hair: '#3a3f8f', eye: '#2fb5ff', out: '#e8f0ff', style: 'spiky', acc: 'glasses' }),
-  designer: T('Designer', 'デザイン', 'Designer. Use for visual work: palette, typography, layout, spacing, CSS and SVG assets.',
-    'In a new project, write design.md (palette with hex values, fonts, layout, motifs) and put assets in assets/. In an existing project, make the visual changes directly in its styles and components.',
-    EDIT, 'inherit', { c: '#ff9f2f', hair: '#ffd34d', eye: '#ff7a2f', out: '#ff9fc8', style: 'twin', acc: 'beret' }),
   engineer: T('Engineer', '開発', 'Engineer. Use to build or change code: features, flows, components, APIs, bug fixes.',
     'In a new project, build the deliverable as working files (read research.md, copy.md, design.md if present). In an existing project, make the code changes in place.',
     EDIT, 'inherit', { c: '#34e0a1', hair: '#23263a', eye: '#34e0a1', out: '#3a3f5c', style: 'messy', acc: 'headset' }),

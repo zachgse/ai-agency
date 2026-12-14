@@ -27,7 +27,7 @@ function render(team: TeamAgent[]): Map<string, string> {
   const lead = team.find((a) => a.id === 'aiko');
   out.set('agency.md', file({
     name: 'agency',
-    description: q(`${lead?.name ?? 'Aiko'}, orchestrator of the agency dev team. Run as the main agent with \`claude --agent agency\`: delegates each request to the team (finder, researcher, architect, database, coder, tester, reviewer) and relays their reports.`),
+    description: q(`${lead?.name ?? 'Aiko'}, orchestrator of the agency dev team. Run as the main agent with \`claude --agent agency\`: delegates each request to the team (finder, researcher, architect, designer, database, coder, tester, reviewer) and relays their reports.`),
     tools: 'Agent, Read, Glob, Grep, TodoWrite',
     model: leadModel(lead),
     effort: LEAD_EFFORT,

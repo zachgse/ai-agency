@@ -2,7 +2,7 @@
 
 ## Overview
 
-ai-agency is a local Next.js 16 (App Router, React 19, TypeScript) studio for a reusable AI dev team. An orchestrator (Aiko) delegates to teammates (finder, researcher, architect, database, coder, tester, reviewer, plus user-defined ones). The UI shows them as animated characters with live activity and chat.
+ai-agency is a local Next.js 16 (App Router, React 19, TypeScript) studio for a reusable AI dev team. An orchestrator (Aiko) delegates to teammates (finder, researcher, architect, designer, database, coder, tester, reviewer, plus user-defined ones). The UI shows them as animated characters with live activity and chat.
 
 The same team runs in two places:
 
@@ -31,7 +31,7 @@ components/
   QuestionModal.tsx        modal for the orchestrator's AskUserQuestion follow-ups
   SkillPicker.tsx          pick, install and draft skills per teammate
 lib/                       server-only unless noted (types.ts, agents.ts are shared with the client)
-  prompts.ts               ROLE defaults (prompt/tools/model per built-in), REPORT format, memberRules/memberPrompt, directorPrompt (Aiko), LEAD_MODEL/LEAD_EFFORT
+  prompts.ts               ROLE defaults (prompt/tools/model, optional default skills per built-in; the designer preloads `ui-ux-pro-max`), REPORT format, memberRules/memberPrompt, directorPrompt (Aiko), LEAD_MODEL/LEAD_EFFORT
   agents.ts                characters (looks), tool/model/skill constants, SVG chara(), ROLE_TEMPLATES for new agents
   mission.ts               runs a mission; guard rules, file locks, reports, targets, BUDGET
   team.ts                  built-ins + data/agents.json diffs = the team; validation; serialized atomic saves
@@ -91,7 +91,7 @@ Follow-up questions: only the orchestrator may use the SDK's `AskUserQuestion` t
 
 | Change | Where |
 | --- | --- |
-| A built-in teammate's default prompt, tools, model | `lib/prompts.ts` `ROLE` (defaults merged in `lib/team.ts`) |
+| A built-in teammate's default prompt, tools, model, skills | `lib/prompts.ts` `ROLE` (defaults merged in `lib/team.ts`) |
 | Shared rules for all teammates, report format | `lib/prompts.ts` (`REPORT`, `memberRules`, `memberPrompt`) |
 | Orchestrator behavior | `lib/prompts.ts` `directorPrompt` |
 | Characters, models, tool list, role templates for new agents | `lib/agents.ts` |
@@ -109,7 +109,7 @@ Follow-up questions: only the orchestrator may use the SDK's `AskUserQuestion` t
 ## State and storage
 
 - `data/agents.json`: `{ version: 1, agents: { <id>: changed fields | { deleted: true } | full custom agent } }`. A broken file is reported and never overwritten.
-- `data/skill-plugin/`: per-mission local plugin (`agency-skills`) with the skills teammates preload.
+- `data/skill-plugin/`: per-mission local plugin (`agency-skills`) with the skills teammates preload. The built-in designer defaults to `skills: ['ui-ux-pro-max']` (from `~/.claude/skills`; skipped with a notice if not installed); clearing it is stored as a diff in `data/agents.json`.
 - `reports/`: teammate reports per mission. `missions/`: older mission folders.
 - `~/.claude/agents/`: generated team export. `~/.claude/skills/`: user skills (studio-installed ones are marked).
 - In memory (on `globalThis`, survives dev hot reload): the current mission, the event bus listeners, usage cache, skill-draft lock. A server restart loses a running mission. Open AskUserQuestion prompts are kept there too: `GET /api/mission` returns them as `asks`, and the page restores the modal on load and on every SSE (re)connect; an unanswered one is denied after 15 minutes.

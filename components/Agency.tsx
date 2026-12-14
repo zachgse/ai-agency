@@ -32,10 +32,11 @@ const PLAN: [string, string, number[]][] = [
   ['finder', 'Map the code involved', []],
   ['researcher', 'Look up the docs', []],
   ['architect', 'Plan the change', [0, 1]],
+  ['designer', 'Set the visual direction', [2]],
   ['database', 'Update the schema', [2]],
-  ['coder', 'Build it', [2, 3]],
-  ['tester', 'Run the tests', [4]],
-  ['reviewer', 'Review the changes', [5]],
+  ['coder', 'Build it', [2, 3, 4]],
+  ['tester', 'Run the tests', [5]],
+  ['reviewer', 'Review the changes', [6]],
 ];
 // The demo plan, minus deleted agents. A task that waited on a removed one waits on what that one waited on.
 function demoPlan(ids: Set<string>): Task[] {
@@ -81,7 +82,7 @@ function Meter({ label, w }: { label: string; w?: UsageWindow }) {
 }
 
 const fresh = (): Desk => ({ mode: '', bubble: 'Ready!', pop: 0, p: 0, task: null, until: 0 });
-const QUIPS: Record<string, string> = { aiko: 'is delegating', finder: 'knows where everything is', researcher: 'has 40 docs tabs open', architect: 'is drawing one more box', database: 'added another index', coder: 'says it works on their machine', tester: 'found one more bug', reviewer: 'left a nit' };
+const QUIPS: Record<string, string> = { aiko: 'is delegating', finder: 'knows where everything is', researcher: 'has 40 docs tabs open', architect: 'is drawing one more box', designer: 'nudged a margin by 1px', database: 'added another index', coder: 'says it works on their machine', tester: 'found one more bug', reviewer: 'left a nit' };
 
 // Put a roster (built-ins plus the user's edits and additions) on the studio floor.
 function setTeam(e: Engine, list: TeamAgent[], removed?: TeamAgent[]) {

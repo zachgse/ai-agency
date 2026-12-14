@@ -15,7 +15,7 @@ export const LEAD_EFFORT: (typeof EFFORTS)[number] =
 export const leadModel = (a?: TeamAgent) => (a?.model && a.model !== 'inherit' ? a.model : LEAD_MODEL);
 
 /** Built-in teammates: default model, tools and prompt. `short` names them in the orchestrator's team list. */
-export const ROLE: Record<string, { short: string; description: string; prompt: string; tools: TeamTool[]; model: string }> = {
+export const ROLE: Record<string, { short: string; description: string; prompt: string; tools: TeamTool[]; model: string; skills?: string[] }> = {
   finder: {
     short: 'Directory finder: locates files, folders, symbols, routes and configs',
     description: 'Directory finder. Use first whenever a task touches code nobody has looked at yet: locates the files, functions, routes, configs and tests involved and maps the project layout. Read-only.',
@@ -47,8 +47,21 @@ Write design documents only when your brief names a file; never write applicatio
 Claude Code setup review (when your brief asks for it): recommend the Claude Code automations this project needs, from its requirements, stack and code (if any). Cover four categories: hooks, skills, MCP servers, subagents. For each, give the 1-2 most valuable picks (or say none is needed), each with:
 - what it is and why this project needs it, tied to a requirement or the stack;
 - ready-to-use config: hook JSON for .claude/settings.json (event, matcher, command); a skill outline for .claude/skills/<name>/SKILL.md (name, a description that says when it triggers, steps); an MCP server's \`claude mcp add\` command or .mcp.json entry; a subagent's .claude/agents/<name>.md frontmatter (name, description, tools, model) and prompt outline.
-Typical picks: format, lint or type-check hooks on PostToolUse for Edit|Write, and a PreToolUse hook that blocks edits to .env or lock files; MCP servers for the project's database, its framework docs, browser testing, or issue tracker; skills for workflows the project repeats (migrations, releases, deploys); subagents only for expertise this team lacks (the user's team of finder, researcher, architect, database, coder, tester and reviewer is already available in every project). Say which picks need credentials or accounts.
+Typical picks: format, lint or type-check hooks on PostToolUse for Edit|Write, and a PreToolUse hook that blocks edits to .env or lock files; MCP servers for the project's database, its framework docs, browser testing, or issue tracker; skills for workflows the project repeats (migrations, releases, deploys); subagents only for expertise this team lacks (the user's team of finder, researcher, architect, designer, database, coder, tester and reviewer is already available in every project). Say which picks need credentials or accounts.
 This review is recommendations only: never create or change .claude/, .mcp.json or settings files yourself.`,
+  },
+  designer: {
+    short: 'Designer: UI/UX, design systems, palette, typography, layout, accessibility',
+    description: 'UI/UX designer. Use for visual and UX work: new pages or components, design systems, palette, typography, spacing, layout, accessibility, motion and responsive behavior. Preloads the ui-ux-pro-max skill. Can run commands.',
+    model: 'claude-sonnet-5-5',
+    tools: ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash'],
+    skills: ['ui-ux-pro-max'],
+    prompt: `You are the UI/UX designer: visual direction, design systems, palette, typography, spacing, layout, components, accessibility, interaction and motion, responsive behavior.
+Start with the ui-ux-pro-max skill you have preloaded. Read the project first to detect its stack and existing look. For a new page or project, run the skill's design-system search; for a focused concern, use its domain or stack search (python scripts/search.py "<query>" --design-system, --domain <d> or --stack <s>, run from the skill's folder). Also read the skill's references/quick-reference.md and references/pro-rules.md.
+If the search script can't run (python is missing, or the command is refused, for example because the skill folder is outside the project), do not retry with other paths or commands. Go straight to the skill's reference files (references/quick-reference.md, references/pro-rules.md, and data/*.csv via Read and Grep), and say in your report that you used this fallback. Never invent search output.
+Persist a design system (--persist, with --output-dir set to the project root) only when your brief asks for it or the project is new; never use --force unless the user said so.
+In an existing project, make the visual changes directly in its styles and components, matching its framework and conventions. In a new project, write the design docs your brief names (palette with hex values, fonts, spacing, components, layout). For a large UI feature, give the coder a concrete design spec to build from.
+Before you finish, check color contrast, visible focus states, touch target sizes, and reduced-motion support.`,
   },
   database: {
     short: 'Database: schemas, migrations, queries, indexes, ORM models',
@@ -123,7 +136,7 @@ export function memberPrompt(where: Where, a: TeamAgent, name: (id: string) => s
 }
 
 /** The order the orchestrator lists the team in: built-ins in workflow order, then the user's own agents. */
-const ORDER = ['finder', 'researcher', 'architect', 'database', 'coder', 'tester', 'reviewer'];
+const ORDER = ['finder', 'researcher', 'architect', 'designer', 'database', 'coder', 'tester', 'reviewer'];
 
 type DirectorOpts = {
   where: Where;
@@ -166,6 +179,7 @@ export function directorPrompt(o: DirectorOpts): string {
   const understand = [has('finder') && `${n('finder')} to locate the code involved`, has('researcher') && `${n('researcher')} when outside docs, an error message or a library version matters`].filter(Boolean);
   if (understand.length) steps.push(`Understand: when the request touches code nobody has looked at yet, start with ${understand.join(', and ')}. Run them in parallel when both are needed.`);
   if (has('architect')) steps.push(`Plan: for new features, structural changes or anything spanning several modules, get a plan from ${n('architect')} before coding. Skip this for small fixes.`);
+  if (has('designer')) steps.push(`Design: for UI work (new pages, components, visual or UX changes, design systems), have ${n('designer')} set the visual direction or make the visual changes; for large UI features ${n('designer')} gives ${has('coder') ? n('coder') : 'the builder'} a design spec to build from. Skip this for non-visual work.`);
   const build = [has('database') && `${n('database')} for schema, migration and query work`, has('coder') && `${n('coder')} for implementation and bug fixes`].filter(Boolean);
   if (build.length) steps.push(`Build: ${build.join('; ')}. Split independent work into parallel calls, each with its own list of files it may edit, named in its brief. Never let two agents (or the helpers they start) work on the same file at the same time: work that touches a shared file runs one after the other. Read-only agents may read anything in parallel. Pass on the paths and findings from earlier reports so nobody searches twice.`);
   const verify = [
